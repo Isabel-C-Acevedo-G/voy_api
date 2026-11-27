@@ -9,7 +9,7 @@ from alembic import context
 # Hace importable el paquete `app` cuando Alembic se ejecuta desde la raíz
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
-from app.database.connection import DATABASE_URL, Base  # noqa: E402
+from app.database.connection import DATABASE_URL, IS_SQLITE, Base  # noqa: E402
 from app.models import (  # noqa: E402, F401
     auditoria_usuario_model,
     bicicleta_model,
@@ -29,9 +29,14 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # La URL vive en un solo lugar: app/database/connection.py
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
+# (SQLite local o postgresql+psycopg://… para Neon).
+# percent-encode por si la URL trae caracteres especiales en password.
+config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 
 target_metadata = Base.metadata
+
+# batch mode solo en SQLite (ALTER limitado). En Postgres no hace falta.
+_RENDER_AS_BATCH = IS_SQLITE
 
 
 def run_migrations_offline() -> None:
@@ -42,7 +47,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
-        render_as_batch=True,
+        render_as_batch=_RENDER_AS_BATCH,
     )
 
     with context.begin_transaction():
@@ -61,7 +66,7 @@ def run_migrations_online() -> None:
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
-            render_as_batch=True,
+            render_as_batch=_RENDER_AS_BATCH,
         )
 
         with context.begin_transaction():
