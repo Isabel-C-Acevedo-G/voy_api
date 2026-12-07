@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.auth.security import (
@@ -21,31 +22,45 @@ def _rol_nombre(db: Session, id_rol: int) -> str:
     return rol.nombre if rol else "desconocido"
 
 
+def _id_rol_ciclista(db: Session) -> int:
+    """Resuelve el rol ciclista por nombre en el servidor (nunca por id del cliente)."""
+    ciclista = db.query(Rol).filter(Rol.nombre == "ciclista").first()
+    if ciclista is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No existe el rol ciclista; créalo antes de registrarte",
+        )
+    return ciclista.id_rol
+
+
+def _normalize_correo(value: str) -> str:
+    return value.strip().lower()
+
+
+def _normalize_documento(value: str) -> str:
+    return value.strip()
+
+
 def register_usuario(db: Session, data: UsuarioRegister) -> Usuario:
-    if db.query(Usuario).filter(Usuario.correo == str(data.correo)).first():
+    correo = _normalize_correo(str(data.correo))
+    documento = _normalize_documento(data.documento)
+    clave = data.clave.strip()
+
+    if db.query(Usuario).filter(func.lower(Usuario.correo) == correo).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Correo ya registrado")
-    if db.query(Usuario).filter(Usuario.documento == data.documento).first():
+    if db.query(Usuario).filter(Usuario.documento == documento).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Documento ya registrado")
 
-    id_rol = data.id_rol
-    if id_rol is None:
-        ciclista = db.query(Rol).filter(Rol.nombre == "ciclista").first()
-        if ciclista is None:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No existe el rol ciclista; créalo antes de registrarte",
-            )
-        id_rol = ciclista.id_rol
-    elif rol_service.get_rol(db, id_rol) is None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="idRol no existe")
+    # Registro público siempre ciclista; cualquier idRol del body se ignora (no está en el schema).
+    id_rol = _id_rol_ciclista(db)
 
     usuario = Usuario(
-        nombre=data.nombre,
+        nombre=data.nombre.strip(),
         tipo_documento=data.tipo_documento.value,
-        documento=data.documento,
-        correo=str(data.correo),
-        telefono=data.telefono,
-        clave_hash=get_password_hash(data.clave),
+        documento=documento,
+        correo=correo,
+        telefono=data.telefono.strip() if data.telefono else None,
+        clave_hash=get_password_hash(clave),
         id_rol=id_rol,
         estado="activo",
         acepta_tratamiento_datos=data.acepta_tratamiento_datos,
@@ -57,10 +72,16 @@ def register_usuario(db: Session, data: UsuarioRegister) -> Usuario:
 
 
 def authenticate_usuario(db: Session, username: str, password: str) -> Usuario:
-    """username = correo o documento."""
+    """username = correo o documento (correo case-insensitive)."""
+    raw = username.strip()
+    password = password.strip()
+    correo = _normalize_correo(raw)
+    documento = _normalize_documento(raw)
+
+    # Comparar correo con lower() para no excluir legados guardados con mayúsculas.
     usuario = (
         db.query(Usuario)
-        .filter((Usuario.correo == username) | (Usuario.documento == username))
+        .filter((func.lower(Usuario.correo) == correo) | (Usuario.documento == documento))
         .first()
     )
     if usuario is None or not verify_password(password, usuario.clave_hash):

@@ -9,6 +9,7 @@ dependencies = [
     "bcrypt==4.0.1",
     "fastapi>=0.165.0",
     "passlib[bcrypt]>=1.7.4",
+    "psycopg[binary]>=3.2.0",
     "pydantic[email]>=2.14.4",
     "python-dotenv>=1.2.4",
     "python-jose[cryptography]>=3.5.0",
@@ -17,3 +18,17 @@ dependencies = [
     "sqlalchemy>=2.1.9",
     "uvicorn[standard]>=0.54.0",
 ]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+# Vercel detecta FastAPI en app/main.py; entrypoint explícito por claridad.
+[tool.vercel]
+entrypoint = "app.main:app"

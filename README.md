@@ -32,7 +32,7 @@ Al arrancar se crean (si no existen) los roles: `ciclista`, `vigilante`, `admini
 
 | Método | Path | Notas |
 |--------|------|--------|
-| `POST` | `/auth/register` | Alta con `clave` (se guarda solo el hash). Rol por defecto: `ciclista`. |
+| `POST` | `/auth/register` | Alta con `clave` (se guarda solo el hash). **Siempre** rol `ciclista` (ignora `idRol` del body). Staff: `PATCH /usuarios/{id}/gestion` (admin). |
 | `POST` | `/auth/login` | Form OAuth2: `username` = correo o documento, `password` = clave. JWT **30 min**. |
 | `GET` | `/auth/me` | Usuario del token (`Authorization: Bearer …`). |
 
@@ -65,12 +65,39 @@ JSON en **camelCase** (`idUsuario`, `numeroSerie`, …).
 
 ## Variables de entorno (`.env`)
 
+Copia `.env.example` → `.env`. Sin secrets reales en Git.
+
 ```env
 DATABASE_URL=sqlite:///./voy.db
 SECRET_KEY=cambia-esta-clave-en-produccion
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
+CORS_ORIGINS=http://localhost:4200,http://127.0.0.1:4200,http://localhost:5173,http://localhost:3000
 ```
+
+### Dual DB (SQLite local / Postgres Neon)
+
+| Entorno | `DATABASE_URL` | Notas |
+|---------|----------------|--------|
+| Local | ausente, vacío o `sqlite:///./voy.db` | Flujo actual; `start-voy` / uvicorn sin cambios |
+| Prod (Neon) | `postgresql+psycopg://…` (también acepta `postgres://` / `postgresql://`) | La app normaliza al driver **psycopg3**; pool `NullPool` (serverless) |
+
+```bash
+# Local (SQLite)
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload
+
+# Contra Neon (cuando exista el string; no hace falta deploy Vercel aún)
+# En .env: DATABASE_URL=postgresql+psycopg://USER:PASS@HOST/DB?sslmode=require
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload
+```
+
+Las migraciones Alembic existentes son **dialect-agnostic** (`batch` solo en SQLite). En una BD Neon vacía basta `alembic upgrade head` — no hay rama de migración aparte ni dump SQLite→Postgres en este flujo (solo si se pide migración de datos).
+
+Entrypoint Vercel: `app` en `app/main.py` (`[tool.vercel] entrypoint = "app.main:app"`). Local sigue con `uvicorn app.main:app`.
+
+No se versionan scripts de seed de usuarios; el arranque solo asegura roles base y espacios de ejemplo si la BD está vacía.
 
 ## Git / versiones
 

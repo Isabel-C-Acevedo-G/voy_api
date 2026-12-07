@@ -11,6 +11,11 @@ wheels/
 
 # Secrets and local env
 .env
+.env.local
+
+# Vercel / Neon CLI local
+.vercel/
+.neon/
 
 # SQLite local
 *.db

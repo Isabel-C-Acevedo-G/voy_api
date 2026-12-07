@@ -38,7 +38,8 @@ def obtener_usuario(
     return usuario_service.get_usuario_or_404(db, idUsuario)
 
 
-# Alta de usuarios: usar POST /auth/register (hashea clave). No hay POST /usuarios.
+# Alta pública: POST /auth/register (siempre ciclista). No hay POST /usuarios.
+# Alta de admin/vigilante: registrar como ciclista y promover con PATCH …/gestion (require_admin).
 
 
 @router.patch("/{idUsuario}", response_model=UsuarioResponse, response_model_by_alias=True)
@@ -64,5 +65,6 @@ def gestionar_usuario_admin(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_admin),
 ):
+    """Cambio de estado/rol con auditoría. Único camino legítimo para staff (admin/vigilante)."""
     data = data.model_copy(update={"id_administrador": current_user.id_usuario})
     return usuario_service.admin_cambiar_usuario(db, idUsuario, data)
