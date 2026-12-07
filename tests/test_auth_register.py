@@ -64,3 +64,39 @@ def test_register_duplicado_correo_conflicto(client):
         json=_payload(documento="9999999999", correo="ana@example.com"),
     )
     assert response.status_code == 409
+
+
+def test_register_clave_sin_mayuscula_rechazada(client):
+    response = client.post(
+        REGISTER_PATH,
+        json=_payload(documento="4004004004", correo="weak-upper@example.com", clave="clavesegura1"),
+    )
+    assert response.status_code == 422
+    assert "mayúscula" in response.text.lower() or "mayuscula" in response.text.lower()
+
+
+def test_register_clave_sin_minuscula_rechazada(client):
+    response = client.post(
+        REGISTER_PATH,
+        json=_payload(documento="5005005005", correo="weak-lower@example.com", clave="CLAVESEGURA1"),
+    )
+    assert response.status_code == 422
+    assert "minúscula" in response.text.lower() or "minuscula" in response.text.lower()
+
+
+def test_register_clave_sin_numero_rechazada(client):
+    response = client.post(
+        REGISTER_PATH,
+        json=_payload(documento="6006006006", correo="weak-digit@example.com", clave="ClaveSegura"),
+    )
+    assert response.status_code == 422
+    assert "número" in response.text.lower() or "numero" in response.text.lower()
+
+
+def test_register_clave_con_espacios_rechazada(client):
+    response = client.post(
+        REGISTER_PATH,
+        json=_payload(documento="7007007007", correo="weak-space@example.com", clave="Clave Segura1"),
+    )
+    assert response.status_code == 422
+    assert "espacios" in response.text.lower()
