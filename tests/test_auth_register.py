@@ -152,3 +152,43 @@ def test_login_correo_case_insensitive_tras_registro(client):
         data={"username": "Mixed.Case@Example.COM", "password": CLAVE_OK},
     )
     assert response_upper.status_code == 200, response_upper.text
+
+
+def test_register_login_clave_10_chars(client):
+    """Regresión: clave de 10 caracteres (caso reportado) registra y autentica."""
+    clave = "Abcdefg1Xy"
+    assert len(clave) == 10
+    correo = "diez.chars@example.com"
+    assert (
+        client.post(
+            REGISTER_PATH,
+            json=_payload(documento="1010101010", correo=correo, clave=clave),
+        ).status_code
+        == 201
+    )
+    login = client.post("/auth/login", data={"username": correo, "password": clave})
+    assert login.status_code == 200, login.text
+    assert login.json()["rol"] == "ciclista"
+
+
+def test_login_falla_si_correo_tiene_typo_respecto_al_registro(client):
+    """Regresión APP-54: registrado sivecat13…, login con sivercat13… → 401."""
+    registrado = "sivecat13@example.com"
+    typo_login = "sivercat13@example.com"
+    assert (
+        client.post(
+            REGISTER_PATH,
+            json=_payload(documento="1313131313", correo=registrado, clave="ClaveSegura1"),
+        ).status_code
+        == 201
+    )
+    bad = client.post(
+        "/auth/login",
+        data={"username": typo_login, "password": "ClaveSegura1"},
+    )
+    assert bad.status_code == 401
+    good = client.post(
+        "/auth/login",
+        data={"username": registrado, "password": "ClaveSegura1"},
+    )
+    assert good.status_code == 200, good.text
