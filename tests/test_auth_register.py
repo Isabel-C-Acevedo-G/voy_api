@@ -100,3 +100,55 @@ def test_register_clave_con_espacios_rechazada(client):
     )
     assert response.status_code == 422
     assert "espacios" in response.text.lower()
+
+
+def test_register_normaliza_correo_minusculas(client):
+    response = client.post(
+        REGISTER_PATH,
+        json=_payload(
+            documento="8008008008",
+            correo="Ana.Ciclista@Example.COM",
+        ),
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["correo"] == "ana.ciclista@example.com"
+
+
+def test_register_luego_login_con_correo_y_documento(client):
+    assert client.post(REGISTER_PATH, json=_payload()).status_code == 201
+
+    by_email = client.post(
+        "/auth/login",
+        data={"username": "ana@example.com", "password": CLAVE_OK},
+    )
+    assert by_email.status_code == 200, by_email.text
+    assert by_email.json()["rol"] == "ciclista"
+
+    by_doc = client.post(
+        "/auth/login",
+        data={"username": "1001001001", "password": CLAVE_OK},
+    )
+    assert by_doc.status_code == 200, by_doc.text
+    assert by_doc.json()["rol"] == "ciclista"
+
+
+def test_login_correo_case_insensitive_tras_registro(client):
+    assert (
+        client.post(
+            REGISTER_PATH,
+            json=_payload(documento="9009009009", correo="Mixed.Case@Example.COM"),
+        ).status_code
+        == 201
+    )
+    response = client.post(
+        "/auth/login",
+        data={"username": "mixed.case@example.com", "password": CLAVE_OK},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["rol"] == "ciclista"
+
+    response_upper = client.post(
+        "/auth/login",
+        data={"username": "Mixed.Case@Example.COM", "password": CLAVE_OK},
+    )
+    assert response_upper.status_code == 200, response_upper.text

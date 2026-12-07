@@ -32,22 +32,34 @@ def _id_rol_ciclista(db: Session) -> int:
     return ciclista.id_rol
 
 
+def _normalize_correo(value: str) -> str:
+    return value.strip().lower()
+
+
+def _normalize_documento(value: str) -> str:
+    return value.strip()
+
+
 def register_usuario(db: Session, data: UsuarioRegister) -> Usuario:
-    if db.query(Usuario).filter(Usuario.correo == str(data.correo)).first():
+    correo = _normalize_correo(str(data.correo))
+    documento = _normalize_documento(data.documento)
+    clave = data.clave.strip()
+
+    if db.query(Usuario).filter(Usuario.correo == correo).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Correo ya registrado")
-    if db.query(Usuario).filter(Usuario.documento == data.documento).first():
+    if db.query(Usuario).filter(Usuario.documento == documento).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Documento ya registrado")
 
     # Registro público siempre ciclista; cualquier idRol del body se ignora (no está en el schema).
     id_rol = _id_rol_ciclista(db)
 
     usuario = Usuario(
-        nombre=data.nombre,
+        nombre=data.nombre.strip(),
         tipo_documento=data.tipo_documento.value,
-        documento=data.documento,
-        correo=str(data.correo),
-        telefono=data.telefono,
-        clave_hash=get_password_hash(data.clave),
+        documento=documento,
+        correo=correo,
+        telefono=data.telefono.strip() if data.telefono else None,
+        clave_hash=get_password_hash(clave),
         id_rol=id_rol,
         estado="activo",
         acepta_tratamiento_datos=data.acepta_tratamiento_datos,
@@ -59,10 +71,15 @@ def register_usuario(db: Session, data: UsuarioRegister) -> Usuario:
 
 
 def authenticate_usuario(db: Session, username: str, password: str) -> Usuario:
-    """username = correo o documento."""
+    """username = correo o documento (correo case-insensitive)."""
+    raw = username.strip()
+    password = password.strip()
+    correo = _normalize_correo(raw)
+    documento = _normalize_documento(raw)
+
     usuario = (
         db.query(Usuario)
-        .filter((Usuario.correo == username) | (Usuario.documento == username))
+        .filter((Usuario.correo == correo) | (Usuario.documento == documento))
         .first()
     )
     if usuario is None or not verify_password(password, usuario.clave_hash):
