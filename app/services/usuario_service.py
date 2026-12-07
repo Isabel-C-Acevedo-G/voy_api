@@ -2,13 +2,24 @@
 from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.auth.security import create_access_token, verify_password
 from app.models.auditoria_usuario_model import AuditoriaUsuario
 from app.models.usuario_model import Usuario
 from app.schemas.auditoria_schema import UsuarioAdminUpdate
 from app.schemas.usuario_schema import EstadoUsuario, UsuarioCreate, UsuarioUpdate
 from app.services import rol_service
+
+
+def _normalize_correo(value: str) -> str:
+    return value.strip().lower()
+
+
+def _rol_nombre(db: Session, id_rol: int) -> str:
+    rol = rol_service.get_rol(db, id_rol)
+    return rol.nombre if rol else "desconocido"
 
 
 def list_usuarios(
@@ -45,7 +56,8 @@ def create_usuario(db: Session, data: UsuarioCreate) -> Usuario:
             detail="idRol no existe en la colección roles",
         )
 
-    if db.query(Usuario).filter(Usuario.correo == str(data.correo)).first():
+    correo = _normalize_correo(str(data.correo))
+    if db.query(Usuario).filter(func.lower(Usuario.correo) == correo).first():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Ya existe un usuario con ese correo",
@@ -60,7 +72,7 @@ def create_usuario(db: Session, data: UsuarioCreate) -> Usuario:
         nombre=data.nombre,
         tipo_documento=data.tipo_documento.value,
         documento=data.documento,
-        correo=str(data.correo),
+        correo=correo,
         telefono=data.telefono,
         clave_hash="",  # sin login; usar POST /auth/register
         id_rol=data.id_rol,
@@ -73,19 +85,65 @@ def create_usuario(db: Session, data: UsuarioCreate) -> Usuario:
     return usuario
 
 
-def update_usuario(db: Session, id_usuario: int, data: UsuarioUpdate) -> Usuario:
+def update_usuario(
+    db: Session,
+    id_usuario: int,
+    data: UsuarioUpdate,
+    *,
+    actor: Usuario,
+) -> tuple[Usuario, str | None, str | None]:
+    """Actualiza perfil. Devuelve (usuario, access_token|None, rol|None).
+
+    - Solo el dueño puede cambiar correo (con claveActual).
+    - No toca idRol ni estado (no están en el schema).
+    """
     usuario = get_usuario_or_404(db, id_usuario)
     cambios = data.model_dump(exclude_unset=True)
+    nuevo_token: str | None = None
+    rol_nombre: str | None = None
 
-    if "id_rol" in cambios and cambios["id_rol"] is not None:
-        if rol_service.get_rol(db, cambios["id_rol"]) is None:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="idRol no existe en la colección roles",
+    # Defensa: nunca aplicar privilegios por este endpoint.
+    cambios.pop("id_rol", None)
+    cambios.pop("estado", None)
+    clave_actual = cambios.pop("clave_actual", None)
+
+    if "correo" in cambios and cambios["correo"] is not None:
+        nuevo_correo = _normalize_correo(str(cambios["correo"]))
+        actual_correo = _normalize_correo(usuario.correo)
+        if nuevo_correo != actual_correo:
+            if actor.id_usuario != id_usuario:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Solo puedes cambiar tu propio correo",
+                )
+            if not clave_actual or not verify_password(clave_actual, usuario.clave_hash):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Clave actual incorrecta",
+                )
+            otro = (
+                db.query(Usuario)
+                .filter(
+                    func.lower(Usuario.correo) == nuevo_correo,
+                    Usuario.id_usuario != id_usuario,
+                )
+                .first()
             )
+            if otro is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Ya existe un usuario con ese correo",
+                )
+            cambios["correo"] = nuevo_correo
+            rol_nombre = _rol_nombre(db, usuario.id_rol)
+            nuevo_token = create_access_token(
+                {"sub": nuevo_correo, "rol": rol_nombre, "uid": usuario.id_usuario}
+            )
+        else:
+            cambios.pop("correo", None)
 
-    if "estado" in cambios and cambios["estado"] is not None:
-        cambios["estado"] = cambios["estado"].value
+    if "telefono" in cambios and cambios["telefono"] == "":
+        cambios["telefono"] = None
 
     for campo, valor in cambios.items():
         setattr(usuario, campo, valor)
@@ -93,7 +151,7 @@ def update_usuario(db: Session, id_usuario: int, data: UsuarioUpdate) -> Usuario
     usuario.actualizado_en = datetime.now(timezone.utc)
     db.commit()
     db.refresh(usuario)
-    return usuario
+    return usuario, nuevo_token, rol_nombre
 
 
 def admin_cambiar_usuario(db: Session, id_usuario: int, data: UsuarioAdminUpdate) -> Usuario:
@@ -133,4 +191,3 @@ def admin_cambiar_usuario(db: Session, id_usuario: int, data: UsuarioAdminUpdate
     db.commit()
     db.refresh(usuario)
     return usuario
-

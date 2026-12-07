@@ -1,6 +1,7 @@
 """Dependencias de autenticación y autorización (OAuth2 + roles)."""
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.auth.security import decode_access_token
@@ -23,10 +24,28 @@ def get_current_user(
     payload = decode_access_token(token)
     if payload is None:
         raise credentials_exception
-    correo = payload.get("sub")
-    if not correo:
-        raise credentials_exception
-    usuario = db.query(Usuario).filter(Usuario.correo == correo).first()
+
+    # Preferir uid: el correo (sub) puede cambiar tras editar perfil.
+    uid = payload.get("uid")
+    usuario: Usuario | None = None
+    if uid is not None:
+        try:
+            uid_int = int(uid)
+        except (TypeError, ValueError):
+            uid_int = None
+        if uid_int is not None:
+            usuario = db.query(Usuario).filter(Usuario.id_usuario == uid_int).first()
+
+    if usuario is None:
+        correo = payload.get("sub")
+        if not correo:
+            raise credentials_exception
+        usuario = (
+            db.query(Usuario)
+            .filter(func.lower(Usuario.correo) == str(correo).strip().lower())
+            .first()
+        )
+
     if usuario is None:
         raise credentials_exception
     return usuario

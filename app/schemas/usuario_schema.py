@@ -49,14 +49,25 @@ class UsuarioCreate(BaseModel):
 
 
 class UsuarioUpdate(BaseModel):
-    """Actualización parcial (PATCH)."""
+    """Actualización parcial del perfil propio (PATCH /usuarios/{id}).
+
+    No acepta idRol ni estado (eso va por PATCH …/gestion con admin).
+    Si cambia correo, exige claveActual.
+    """
 
     model_config = ConfigDict(populate_by_name=True)
 
     nombre: str | None = Field(default=None, min_length=1, max_length=100)
     telefono: str | None = Field(default=None, max_length=20)
-    id_rol: int | None = Field(default=None, alias="idRol")
-    estado: EstadoUsuario | None = None
+    correo: EmailStr | None = Field(default=None, max_length=120)
+    clave_actual: str | None = Field(default=None, alias="claveActual", min_length=1, max_length=72)
+
+    @field_validator("telefono")
+    @classmethod
+    def telefono_opcional(cls, value: str | None) -> str | None:
+        if value is None or value == "":
+            return None
+        return value
 
 
 class UsuarioResponse(BaseModel):
@@ -74,3 +85,11 @@ class UsuarioResponse(BaseModel):
     creado_en: datetime = Field(serialization_alias="creadoEn")
     actualizado_en: datetime | None = Field(default=None, serialization_alias="actualizadoEn")
     creado_por: int | None = Field(default=None, serialization_alias="creadoPor")
+
+
+class UsuarioUpdateResponse(UsuarioResponse):
+    """Respuesta de PATCH perfil; incluye token nuevo si cambió el correo."""
+
+    access_token: str | None = Field(default=None, serialization_alias="accessToken")
+    token_type: str | None = Field(default=None, serialization_alias="tokenType")
+    rol: str | None = None

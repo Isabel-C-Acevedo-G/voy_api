@@ -6,7 +6,12 @@ from app.dependencies.auth_dependency import get_current_active_user, require_ad
 from app.dependencies.database_dependency import get_db
 from app.models.usuario_model import Usuario
 from app.schemas.auditoria_schema import UsuarioAdminUpdate
-from app.schemas.usuario_schema import EstadoUsuario, UsuarioResponse, UsuarioUpdate
+from app.schemas.usuario_schema import (
+    EstadoUsuario,
+    UsuarioResponse,
+    UsuarioUpdate,
+    UsuarioUpdateResponse,
+)
 from app.services import rol_service, usuario_service
 
 router = APIRouter(prefix="/usuarios", tags=["usuarios"])
@@ -42,16 +47,31 @@ def obtener_usuario(
 # Alta de admin/vigilante: registrar como ciclista y promover con PATCH …/gestion (require_admin).
 
 
-@router.patch("/{idUsuario}", response_model=UsuarioResponse, response_model_by_alias=True)
+@router.patch(
+    "/{idUsuario}",
+    response_model=UsuarioUpdateResponse,
+    response_model_by_alias=True,
+)
 def actualizar_usuario(
     idUsuario: int,
     data: UsuarioUpdate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_user),
 ):
+    """Perfil propio (o admin editando nombre/teléfono de otro). Sin idRol/estado aquí."""
     if current_user.id_usuario != idUsuario and not _es_admin(db, current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado")
-    return usuario_service.update_usuario(db, idUsuario, data)
+    usuario, access_token, rol = usuario_service.update_usuario(
+        db, idUsuario, data, actor=current_user
+    )
+    # No model_validate(usuario) directo: el ORM tiene relationship `rol` (objeto Rol).
+    base = UsuarioResponse.model_validate(usuario)
+    return UsuarioUpdateResponse(
+        **base.model_dump(),
+        access_token=access_token,
+        token_type="bearer" if access_token else None,
+        rol=rol,
+    )
 
 
 @router.patch(
