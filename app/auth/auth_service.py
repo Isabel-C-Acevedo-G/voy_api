@@ -15,6 +15,7 @@ from app.models.rol_model import Rol
 from app.models.usuario_model import Usuario
 from app.schemas.auth_schema import TokenResponse, UsuarioRegister
 from app.services import rol_service
+from app.services.correo_validation import normalize_correo, validate_correo_registrable
 
 
 def _rol_nombre(db: Session, id_rol: int) -> str:
@@ -33,16 +34,13 @@ def _id_rol_ciclista(db: Session) -> int:
     return ciclista.id_rol
 
 
-def _normalize_correo(value: str) -> str:
-    return value.strip().lower()
-
-
 def _normalize_documento(value: str) -> str:
     return value.strip()
 
 
 def register_usuario(db: Session, data: UsuarioRegister) -> Usuario:
-    correo = _normalize_correo(str(data.correo))
+    # Deliverability + lowercase/trim; 422 EMAIL_INVALID si el dominio no sirve.
+    correo = validate_correo_registrable(str(data.correo))
     documento = _normalize_documento(data.documento)
     clave = data.clave.strip()
 
@@ -75,7 +73,7 @@ def authenticate_usuario(db: Session, username: str, password: str) -> Usuario:
     """username = correo o documento (correo case-insensitive)."""
     raw = username.strip()
     password = password.strip()
-    correo = _normalize_correo(raw)
+    correo = normalize_correo(raw)
     documento = _normalize_documento(raw)
 
     # Comparar correo con lower() para no excluir legados guardados con mayúsculas.

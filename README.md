@@ -73,7 +73,30 @@ SECRET_KEY=cambia-esta-clave-en-produccion
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 CORS_ORIGINS=http://localhost:4200,http://127.0.0.1:4200,http://localhost:5173,http://localhost:3000
+
+# Correo (opcional). Sin credenciales → modo desarrollo (log en consola del API).
+# RESEND_API_KEY=
+# SMTP_HOST= SMTP_PORT=587 SMTP_USER= SMTP_PASSWORD=
+# SMTP_FROM=VOY <noreply@tudominio.com> SMTP_STARTTLS=1
+# VOY_EMAIL_CHECK_DELIVERABILITY=1
+# VOY_EMAIL_DNS_TIMEOUT=3
 ```
+
+### Correo (bienvenida / aviso de login)
+
+| Variable | Uso |
+|----------|-----|
+| `RESEND_API_KEY` | Si está, envía vía API Resend |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` / `SMTP_STARTTLS` | SMTP clásico (p. ej. Gmail con contraseña de aplicación) |
+| `SMTP_TIMEOUT` | Timeout de envío (default 8s) |
+| `VOY_EMAIL_CHECK_DELIVERABILITY` | `1` (default) valida MX/A del dominio al registrar / cambiar correo; `0` solo sintaxis |
+| `VOY_EMAIL_DNS_TIMEOUT` | Timeout DNS en segundos (default 3) |
+
+Sin `RESEND_API_KEY` ni `SMTP_HOST`, el servicio **no falla**: escribe el correo en el log (`[VOY email · modo desarrollo]`).
+
+**Async en Vercel:** `BackgroundTasks` de FastAPI (runtime Python / Fluid) actúa como `waitUntil`: la invocación sigue viva hasta terminar la tarea tras enviar la respuesta, dentro de `maxDuration`. Los envíos usan timeout corto y nunca tumban login/registro.
+
+**Política DNS:** dominio inexistente / sin MX|A → `422` `{ code: EMAIL_INVALID }`. Timeout o fallo de nameservers locales → fail-open + log (no `500`).
 
 ### Dual DB (SQLite local / Postgres Neon)
 

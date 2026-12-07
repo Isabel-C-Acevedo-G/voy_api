@@ -1,0 +1,157 @@
+"""Envío de correo provider-agnóstico (SMTP / Resend / modo desarrollo).
+
+Sin credenciales: solo log ("modo desarrollo") — nunca falla el flujo de auth.
+Timeouts cortos; errores solo a log.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import smtplib
+import ssl
+import urllib.error
+import urllib.request
+from datetime import datetime
+from email.message import EmailMessage
+from zoneinfo import ZoneInfo
+
+from app.services import email_templates
+
+logger = logging.getLogger("voy.email")
+
+BOGOTA = ZoneInfo("America/Bogota")
+_SEND_TIMEOUT_SEC = 8
+
+
+def _env(name: str, default: str = "") -> str:
+    return (os.getenv(name) or default).strip()
+
+
+def _from_address() -> str:
+    return _env("SMTP_FROM") or _env("EMAIL_FROM") or "VOY <noreply@voy.local>"
+
+
+def _provider() -> str:
+    """resend | smtp | log."""
+    if _env("RESEND_API_KEY"):
+        return "resend"
+    if _env("SMTP_HOST"):
+        return "smtp"
+    return "log"
+
+
+def _send_timeout() -> float:
+    raw = _env("SMTP_TIMEOUT", str(_SEND_TIMEOUT_SEC))
+    try:
+        return max(2.0, float(raw))
+    except ValueError:
+        return float(_SEND_TIMEOUT_SEC)
+
+
+def send_email(*, to: str, subject: str, text: str, html: str) -> None:
+    """Envía un correo. Nunca propaga excepciones al caller."""
+    try:
+        provider = _provider()
+        if provider == "log":
+            logger.info(
+                "[VOY email · modo desarrollo] to=%s subject=%s\n%s",
+                to,
+                subject,
+                text,
+            )
+            return
+        if provider == "resend":
+            _send_resend(to=to, subject=subject, text=text, html=html)
+            return
+        _send_smtp(to=to, subject=subject, text=text, html=html)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Fallo al enviar correo a %s (%s): %s", to, type(exc).__name__, exc)
+
+
+def _send_resend(*, to: str, subject: str, text: str, html: str) -> None:
+    import json
+
+    api_key = _env("RESEND_API_KEY")
+    payload = json.dumps(
+        {
+            "from": _from_address(),
+            "to": [to],
+            "subject": subject,
+            "text": text,
+            "html": html,
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=payload,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=_send_timeout()) as resp:
+            body = resp.read().decode("utf-8", errors="replace")
+            logger.info("Resend OK to=%s status=%s body=%s", to, resp.status, body[:200])
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:300]
+        logger.error("Resend HTTP %s to=%s: %s", exc.code, to, detail)
+    except Exception:
+        raise
+
+
+def _send_smtp(*, to: str, subject: str, text: str, html: str) -> None:
+    host = _env("SMTP_HOST")
+    port = int(_env("SMTP_PORT", "587") or "587")
+    user = _env("SMTP_USER")
+    password = _env("SMTP_PASSWORD")
+    starttls = _env("SMTP_STARTTLS", "1").lower() not in {"0", "false", "no", "off"}
+
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = _from_address()
+    msg["To"] = to
+    msg.set_content(text)
+    msg.add_alternative(html, subtype="html")
+
+    timeout = _send_timeout()
+    if starttls:
+        with smtplib.SMTP(host, port, timeout=timeout) as smtp:
+            smtp.ehlo()
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.ehlo()
+            if user:
+                smtp.login(user, password)
+            smtp.send_message(msg)
+    else:
+        with smtplib.SMTP_SSL(host, port, timeout=timeout, context=ssl.create_default_context()) as smtp:
+            if user:
+                smtp.login(user, password)
+            smtp.send_message(msg)
+    logger.info("SMTP OK to=%s host=%s", to, host)
+
+
+def send_welcome_email(*, to: str, nombre: str) -> None:
+    subject, text, html = email_templates.welcome_email(nombre)
+    send_email(to=to, subject=subject, text=text, html=html)
+
+
+def send_login_security_notice(
+    *,
+    to: str,
+    nombre: str,
+    ip: str | None = None,
+    user_agent: str | None = None,
+    when: datetime | None = None,
+) -> None:
+    moment = when or datetime.now(BOGOTA)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=BOGOTA)
+    else:
+        moment = moment.astimezone(BOGOTA)
+    when_local = moment.strftime("%d/%m/%Y %H:%M:%S") + " (America/Bogota)"
+    subject, text, html = email_templates.login_security_email(
+        nombre, when_local, ip=ip, user_agent=user_agent
+    )
+    send_email(to=to, subject=subject, text=text, html=html)

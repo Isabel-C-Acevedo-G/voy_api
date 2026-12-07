@@ -1,5 +1,5 @@
 """Endpoints de autenticación."""
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,7 @@ from app.dependencies.database_dependency import get_db
 from app.models.usuario_model import Usuario
 from app.schemas.auth_schema import TokenResponse, UsuarioRegister
 from app.schemas.usuario_schema import UsuarioResponse
+from app.services import email_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -19,18 +20,49 @@ router = APIRouter(prefix="/auth", tags=["auth"])
     response_model_by_alias=True,
     status_code=status.HTTP_201_CREATED,
 )
-def register(data: UsuarioRegister, db: Session = Depends(get_db)):
-    return auth_service.register_usuario(db, data)
+def register(
+    data: UsuarioRegister,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Alta pública (ciclista). Bienvenida por correo en BackgroundTasks (Vercel waitUntil)."""
+    usuario = auth_service.register_usuario(db, data)
+    # Solo tras registro exitoso (anti-spam): no se envía si falló validación/duplicado.
+    background_tasks.add_task(
+        email_service.send_welcome_email,
+        to=usuario.correo,
+        nombre=usuario.nombre,
+    )
+    return usuario
 
 
 @router.post("/login", response_model=TokenResponse, response_model_by_alias=True)
 def login(
+    request: Request,
+    background_tasks: BackgroundTasks,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
-    """OAuth2: username = correo o documento, password = clave."""
+    """OAuth2: username = correo o documento, password = clave.
+
+    El aviso de seguridad se encola en BackgroundTasks: no retrasa ni tumba el login.
+    En Vercel (Fluid + runtime Python) BackgroundTasks equivale a waitUntil: la
+    invocación permanece viva hasta terminar la tarea (con maxDuration).
+    """
     usuario = auth_service.authenticate_usuario(db, form_data.username, form_data.password)
-    return auth_service.build_token_response(db, usuario)
+    token = auth_service.build_token_response(db, usuario)
+    client_host = request.client.host if request.client else None
+    forwarded = request.headers.get("x-forwarded-for")
+    ip = (forwarded.split(",")[0].strip() if forwarded else None) or client_host
+    user_agent = request.headers.get("user-agent")
+    background_tasks.add_task(
+        email_service.send_login_security_notice,
+        to=usuario.correo,
+        nombre=usuario.nombre,
+        ip=ip,
+        user_agent=user_agent,
+    )
+    return token
 
 
 @router.get("/me", response_model=UsuarioResponse, response_model_by_alias=True)

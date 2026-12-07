@@ -11,10 +11,11 @@ from app.models.usuario_model import Usuario
 from app.schemas.auditoria_schema import UsuarioAdminUpdate
 from app.schemas.usuario_schema import EstadoUsuario, UsuarioCreate, UsuarioUpdate
 from app.services import rol_service
+from app.services.correo_validation import normalize_correo, validate_correo_registrable
 
 
 def _normalize_correo(value: str) -> str:
-    return value.strip().lower()
+    return normalize_correo(value)
 
 
 def _rol_nombre(db: Session, id_rol: int) -> str:
@@ -108,7 +109,8 @@ def update_usuario(
     clave_actual = cambios.pop("clave_actual", None)
 
     if "correo" in cambios and cambios["correo"] is not None:
-        nuevo_correo = _normalize_correo(str(cambios["correo"]))
+        # Misma validación deliverability que el registro (422 EMAIL_INVALID).
+        nuevo_correo = validate_correo_registrable(str(cambios["correo"]))
         actual_correo = _normalize_correo(usuario.correo)
         if nuevo_correo != actual_correo:
             if actor.id_usuario != id_usuario:
