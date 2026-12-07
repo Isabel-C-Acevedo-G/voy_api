@@ -16,7 +16,7 @@ class UsuarioRegister(BaseModel):
     correo: EmailStr = Field(..., max_length=120)
     telefono: str | None = Field(default=None, max_length=20)
     clave: str = Field(..., min_length=8, max_length=72, alias="clave")
-    id_rol: int | None = Field(default=None, alias="idRol")
+    # Registro público: nunca aceptar idRol (escalada de privilegios). Rol = ciclista en servidor.
     acepta_tratamiento_datos: bool = Field(..., alias="aceptaTratamientoDatos")
 
     @field_validator("clave")

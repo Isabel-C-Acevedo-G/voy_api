@@ -21,23 +21,25 @@ def _rol_nombre(db: Session, id_rol: int) -> str:
     return rol.nombre if rol else "desconocido"
 
 
+def _id_rol_ciclista(db: Session) -> int:
+    """Resuelve el rol ciclista por nombre en el servidor (nunca por id del cliente)."""
+    ciclista = db.query(Rol).filter(Rol.nombre == "ciclista").first()
+    if ciclista is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No existe el rol ciclista; créalo antes de registrarte",
+        )
+    return ciclista.id_rol
+
+
 def register_usuario(db: Session, data: UsuarioRegister) -> Usuario:
     if db.query(Usuario).filter(Usuario.correo == str(data.correo)).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Correo ya registrado")
     if db.query(Usuario).filter(Usuario.documento == data.documento).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Documento ya registrado")
 
-    id_rol = data.id_rol
-    if id_rol is None:
-        ciclista = db.query(Rol).filter(Rol.nombre == "ciclista").first()
-        if ciclista is None:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No existe el rol ciclista; créalo antes de registrarte",
-            )
-        id_rol = ciclista.id_rol
-    elif rol_service.get_rol(db, id_rol) is None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="idRol no existe")
+    # Registro público siempre ciclista; cualquier idRol del body se ignora (no está en el schema).
+    id_rol = _id_rol_ciclista(db)
 
     usuario = Usuario(
         nombre=data.nombre,

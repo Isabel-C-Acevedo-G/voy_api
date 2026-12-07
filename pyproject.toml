@@ -19,6 +19,16 @@ dependencies = [
     "uvicorn[standard]>=0.54.0",
 ]
 
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
 # Vercel detecta FastAPI en app/main.py; entrypoint explícito por claridad.
 [tool.vercel]
 entrypoint = "app.main:app"

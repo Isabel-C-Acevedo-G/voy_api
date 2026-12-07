@@ -32,7 +32,7 @@ Al arrancar se crean (si no existen) los roles: `ciclista`, `vigilante`, `admini
 
 | Método | Path | Notas |
 |--------|------|--------|
-| `POST` | `/auth/register` | Alta con `clave` (se guarda solo el hash). Rol por defecto: `ciclista`. |
+| `POST` | `/auth/register` | Alta con `clave` (se guarda solo el hash). **Siempre** rol `ciclista` (ignora `idRol` del body). Staff: `PATCH /usuarios/{id}/gestion` (admin). |
 | `POST` | `/auth/login` | Form OAuth2: `username` = correo o documento, `password` = clave. JWT **30 min**. |
 | `GET` | `/auth/me` | Usuario del token (`Authorization: Bearer …`). |
 
