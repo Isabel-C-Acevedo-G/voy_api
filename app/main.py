@@ -38,6 +38,7 @@ from app.routes import (
 load_dotenv()
 
 _DEFAULT_CORS = (
+    "https://voy-web-pi.vercel.app,"
     "http://localhost:4200,"
     "http://127.0.0.1:4200,"
     "http://localhost:5173,"

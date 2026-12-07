@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.auth.security import (
@@ -45,7 +46,7 @@ def register_usuario(db: Session, data: UsuarioRegister) -> Usuario:
     documento = _normalize_documento(data.documento)
     clave = data.clave.strip()
 
-    if db.query(Usuario).filter(Usuario.correo == correo).first():
+    if db.query(Usuario).filter(func.lower(Usuario.correo) == correo).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Correo ya registrado")
     if db.query(Usuario).filter(Usuario.documento == documento).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Documento ya registrado")
@@ -77,9 +78,10 @@ def authenticate_usuario(db: Session, username: str, password: str) -> Usuario:
     correo = _normalize_correo(raw)
     documento = _normalize_documento(raw)
 
+    # Comparar correo con lower() para no excluir legados guardados con mayúsculas.
     usuario = (
         db.query(Usuario)
-        .filter((Usuario.correo == correo) | (Usuario.documento == documento))
+        .filter((func.lower(Usuario.correo) == correo) | (Usuario.documento == documento))
         .first()
     )
     if usuario is None or not verify_password(password, usuario.clave_hash):

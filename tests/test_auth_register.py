@@ -192,3 +192,30 @@ def test_login_falla_si_correo_tiene_typo_respecto_al_registro(client):
         data={"username": registrado, "password": "ClaveSegura1"},
     )
     assert good.status_code == 200, good.text
+
+
+def test_login_acepta_correo_legado_con_mayusculas(client, db_session):
+    """Legados en BD con mayúsculas siguen pudiendo iniciar sesión (sin migrar filas)."""
+    from app.auth.security import get_password_hash
+    from app.models.usuario_model import Usuario
+
+    legacy = Usuario(
+        nombre="Legacy",
+        tipo_documento="CC",
+        documento="1414141414",
+        correo="USERCODE.LEGACY@Example.COM",
+        telefono=None,
+        clave_hash=get_password_hash(CLAVE_OK),
+        id_rol=1,
+        estado="activo",
+        acepta_tratamiento_datos=True,
+    )
+    db_session.add(legacy)
+    db_session.commit()
+
+    response = client.post(
+        "/auth/login",
+        data={"username": "usercode.legacy@example.com", "password": CLAVE_OK},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["rol"] == "ciclista"
