@@ -1,6 +1,4 @@
 """Fixtures de prueba: SQLite en memoria (no toca Neon ni voy.db)."""
-import os
-
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -23,8 +21,15 @@ from app.dependencies.database_dependency import get_db
 from app.main import app as fastapi_app
 from app.models.rol_model import Rol
 
-# Sin DNS real ni SMTP en la suite por defecto (@example.com es special-use).
-os.environ.setdefault("VOY_EMAIL_CHECK_DELIVERABILITY", "0")
+
+@pytest.fixture(autouse=True)
+def _disable_email_deliverability_by_default(monkeypatch):
+    """Sin DNS real ni SMTP en la suite (@example.com es special-use).
+
+    Usa monkeypatch (no os.environ.setdefault) para no contaminar el shell
+    que luego lanza start-voy.ps1.
+    """
+    monkeypatch.setenv("VOY_EMAIL_CHECK_DELIVERABILITY", "0")
 
 
 @pytest.fixture()
