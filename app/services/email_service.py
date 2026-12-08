@@ -106,6 +106,9 @@ def _send_resend(*, to: str, subject: str, text: str, html: str) -> None:
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
+            # Cloudflare (frente a api.resend.com) rechaza el UA por defecto de urllib (1010).
+            "User-Agent": "voy-api/1.0 (Resend; +https://voy-api.vercel.app)",
+            "Accept": "application/json",
         },
     )
     try:
