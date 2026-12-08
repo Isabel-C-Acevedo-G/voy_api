@@ -19,8 +19,9 @@ from app.services import email_templates
 
 logger = logging.getLogger("voy.email")
 
-# Misma offset UTC-5; etiqueta pedida por producto: America/Medellin.
-MEDELLIN = ZoneInfo("America/Medellin")
+# IANA solo tiene America/Bogota (UTC-5). La etiqueta visible es America/Medellin.
+_LOCAL_TZ = ZoneInfo("America/Bogota")
+_TZ_LABEL = "America/Medellin"
 _SEND_TIMEOUT_SEC = 8
 
 
@@ -167,12 +168,12 @@ def send_login_security_notice(
     user_agent: str | None = None,
     when: datetime | None = None,
 ) -> None:
-    moment = when or datetime.now(MEDELLIN)
+    moment = when or datetime.now(_LOCAL_TZ)
     if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=MEDELLIN)
+        moment = moment.replace(tzinfo=_LOCAL_TZ)
     else:
-        moment = moment.astimezone(MEDELLIN)
-    # Solo la hora; la plantilla etiqueta America/Medellin (evita duplicar la zona).
+        moment = moment.astimezone(_LOCAL_TZ)
+    # Solo la hora; la plantilla añade la etiqueta America/Medellin.
     when_local = moment.strftime("%d/%m/%Y %H:%M:%S")
     subject, text, html = email_templates.login_security_email(
         nombre, when_local, ip=ip, user_agent=user_agent
