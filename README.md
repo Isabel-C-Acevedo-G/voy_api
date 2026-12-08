@@ -77,6 +77,8 @@ ACCESS_TOKEN_EXPIRE_MINUTES=30
 CORS_ORIGINS=http://localhost:4200,http://127.0.0.1:4200,http://localhost:5173,http://localhost:3000
 
 # Correo (opcional). Sin credenciales → modo desarrollo (log en consola del API).
+# BREVO_API_KEY=   # prioridad sobre Resend/SMTP (remitente verificado en Brevo)
+# BREVO_FROM=VOY <facumaiki@gmail.com>
 # RESEND_API_KEY=
 # SMTP_HOST= SMTP_PORT=587 SMTP_USER= SMTP_PASSWORD=
 # SMTP_FROM=VOY <noreply@tudominio.com> SMTP_STARTTLS=1
@@ -88,14 +90,16 @@ CORS_ORIGINS=http://localhost:4200,http://127.0.0.1:4200,http://localhost:5173,h
 
 | Variable | Uso |
 |----------|-----|
-| `RESEND_API_KEY` | Si está, **tiene prioridad** y envía vía API Resend (recomendado en Vercel) |
+| `BREVO_API_KEY` | Si está, **tiene prioridad** y envía vía API Brevo (recomendado en Vercel) |
+| `BREVO_FROM` / `EMAIL_FROM` | Remitente Brevo (debe estar verificado; default `VOY <facumaiki@gmail.com>`) |
+| `RESEND_API_KEY` | Si no hay Brevo, envía vía API Resend |
 | `RESEND_FROM` | Remitente Resend (default sandbox: `VOY <onboarding@resend.dev>`; ignora `SMTP_FROM` de Gmail) |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` / `SMTP_STARTTLS` | SMTP clásico (p. ej. Gmail; suele fallar desde Functions de Vercel) |
 | `SMTP_TIMEOUT` | Timeout de envío (default 8s) |
 | `VOY_EMAIL_CHECK_DELIVERABILITY` | `1` (default) valida MX/A del dominio al registrar / cambiar correo; `0` solo sintaxis |
 | `VOY_EMAIL_DNS_TIMEOUT` | Timeout DNS en segundos (default 3) |
 
-Sin `RESEND_API_KEY` ni `SMTP_HOST`, el servicio **no falla**: escribe el correo en el log (`[VOY email · modo desarrollo]`).
+Sin `BREVO_API_KEY`, `RESEND_API_KEY` ni `SMTP_HOST`, el servicio **no falla**: escribe el correo en el log (`[VOY email · modo desarrollo]`).
 
 **Async en Vercel:** `BackgroundTasks` de FastAPI (runtime Python / Fluid) actúa como `waitUntil`: la invocación sigue viva hasta terminar la tarea tras enviar la respuesta, dentro de `maxDuration`. Los envíos usan timeout corto y nunca tumban login/registro.
 

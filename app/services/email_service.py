@@ -1,4 +1,4 @@
-"""Envío de correo provider-agnóstico (SMTP / Resend / modo desarrollo).
+"""Envío de correo provider-agnóstico (Brevo / Resend / SMTP / modo desarrollo).
 
 Sin credenciales: solo log ("modo desarrollo") — nunca falla el flujo de auth.
 Timeouts cortos; errores solo a log.
@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import smtplib
 import ssl
 import urllib.error
 import urllib.request
 from datetime import datetime
 from email.message import EmailMessage
+from email.utils import parseaddr
 from zoneinfo import ZoneInfo
 
 from app.services import email_templates
@@ -23,16 +25,19 @@ logger = logging.getLogger("voy.email")
 _LOCAL_TZ = ZoneInfo("America/Bogota")
 _SEND_TIMEOUT_SEC = 8
 
+_RESEND_DEFAULT_FROM = "VOY <onboarding@resend.dev>"
+# Remitente Brevo verificado en la cuenta gratuita (Isabel).
+_BREVO_DEFAULT_FROM = "VOY <facumaiki@gmail.com>"
+
 
 def _env(name: str, default: str = "") -> str:
     return (os.getenv(name) or default).strip()
 
 
-_RESEND_DEFAULT_FROM = "VOY <onboarding@resend.dev>"
-
-
 def _provider() -> str:
-    """resend | smtp | log. RESEND_API_KEY tiene prioridad sobre SMTP_*."""
+    """brevo | resend | smtp | log. BREVO_API_KEY tiene prioridad."""
+    if _env("BREVO_API_KEY"):
+        return "brevo"
     if _env("RESEND_API_KEY"):
         return "resend"
     if _env("SMTP_HOST"):
@@ -43,10 +48,17 @@ def _provider() -> str:
 def _from_address(*, provider: str | None = None) -> str:
     """Remitente según proveedor.
 
-    Resend sin dominio verificado solo acepta onboarding@resend.dev (u otro
-    remitente del sandbox). Si SMTP_FROM es Gmail u otro dominio ajeno, se ignora.
+    Brevo: correo verificado en la cuenta (default facumaiki@gmail.com).
+    Resend sin dominio verificado solo acepta onboarding@resend.dev.
     """
     provider = provider or _provider()
+    if provider == "brevo":
+        return (
+            _env("BREVO_FROM")
+            or _env("EMAIL_FROM")
+            or _env("SMTP_FROM")
+            or _BREVO_DEFAULT_FROM
+        )
     if provider == "resend":
         explicit = _env("RESEND_FROM") or _env("EMAIL_FROM")
         if explicit and "resend.dev" in explicit.lower():
@@ -56,6 +68,18 @@ def _from_address(*, provider: str | None = None) -> str:
             return smtp_from
         return _RESEND_DEFAULT_FROM
     return _env("SMTP_FROM") or _env("EMAIL_FROM") or "VOY <noreply@voy.local>"
+
+
+def _parse_from(raw: str) -> tuple[str, str]:
+    """Devuelve (nombre, email) a partir de 'Nombre <correo>' o solo correo."""
+    name, email = parseaddr(raw)
+    email = (email or "").strip()
+    if not email and "@" in raw:
+        email = raw.strip()
+    name = (name or "").strip() or "VOY"
+    if not email or "@" not in email:
+        raise ValueError(f"Remitente inválido: {raw!r}")
+    return name, email
 
 
 def _send_timeout() -> float:
@@ -78,12 +102,53 @@ def send_email(*, to: str, subject: str, text: str, html: str) -> None:
                 text,
             )
             return
+        if provider == "brevo":
+            _send_brevo(to=to, subject=subject, text=text, html=html)
+            return
         if provider == "resend":
             _send_resend(to=to, subject=subject, text=text, html=html)
             return
         _send_smtp(to=to, subject=subject, text=text, html=html)
     except Exception as exc:  # noqa: BLE001
         logger.exception("Fallo al enviar correo a %s (%s): %s", to, type(exc).__name__, exc)
+
+
+def _send_brevo(*, to: str, subject: str, text: str, html: str) -> None:
+    import json
+
+    api_key = _env("BREVO_API_KEY")
+    name, email = _parse_from(_from_address(provider="brevo"))
+    payload = json.dumps(
+        {
+            "sender": {"name": name, "email": email},
+            "to": [{"email": to}],
+            "subject": subject,
+            "htmlContent": html,
+            "textContent": text,
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=payload,
+        method="POST",
+        headers={
+            "api-key": api_key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "voy-api/1.0 (Brevo; +https://voy-api.vercel.app)",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=_send_timeout()) as resp:
+            body = resp.read().decode("utf-8", errors="replace")
+            # No loguear api-key; body de Brevo suele traer messageId.
+            safe = re.sub(r"(?i)(api[_-]?key|authorization)[\"']?\s*[:=]\s*[\"']?[^\"'\s,}]+", r"\1=REDACTED", body)
+            logger.info("Brevo OK to=%s status=%s body=%s", to, resp.status, safe[:200])
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:300]
+        logger.error("Brevo HTTP %s to=%s: %s", exc.code, to, detail)
+    except Exception:
+        raise
 
 
 def _send_resend(*, to: str, subject: str, text: str, html: str) -> None:

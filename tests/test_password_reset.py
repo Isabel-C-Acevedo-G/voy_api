@@ -121,14 +121,25 @@ def test_reset_clave_debil_422(client):
     assert response.status_code == 422
 
 
-def test_forgot_fallo_envio_igual_responde_generico(client):
-    """Si Resend falla, send_email traga el error y el endpoint sigue con el mensaje genérico."""
+def test_forgot_fallo_envio_igual_responde_generico(client, monkeypatch):
+    """Si el proveedor falla, send_email traga el error y el endpoint sigue con el mensaje genérico."""
     _register(client, "reset.failmail@example.com", "9109109106")
 
+    monkeypatch.delenv("BREVO_API_KEY", raising=False)
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
     with patch(
         "app.services.email_service._send_resend",
         side_effect=RuntimeError("resend down"),
-    ), patch.dict("os.environ", {"RESEND_API_KEY": "re_test_key"}):
+    ):
         response = client.post(FORGOT_PATH, json={"correo": "reset.failmail@example.com"})
     assert response.status_code == 200
     assert response.json()["message"] == FORGOT_PASSWORD_MESSAGE
+
+
+def test_provider_brevo_antes_que_resend(monkeypatch):
+    from app.services import email_service
+
+    monkeypatch.setenv("BREVO_API_KEY", "xkeysib-test")
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+    assert email_service._provider() == "brevo"
