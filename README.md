@@ -86,8 +86,9 @@ CORS_ORIGINS=http://localhost:4200,http://127.0.0.1:4200,http://localhost:5173,h
 
 | Variable | Uso |
 |----------|-----|
-| `RESEND_API_KEY` | Si está, envía vía API Resend |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` / `SMTP_STARTTLS` | SMTP clásico (p. ej. Gmail con contraseña de aplicación) |
+| `RESEND_API_KEY` | Si está, **tiene prioridad** y envía vía API Resend (recomendado en Vercel) |
+| `RESEND_FROM` | Remitente Resend (default sandbox: `VOY <onboarding@resend.dev>`; ignora `SMTP_FROM` de Gmail) |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` / `SMTP_STARTTLS` | SMTP clásico (p. ej. Gmail; suele fallar desde Functions de Vercel) |
 | `SMTP_TIMEOUT` | Timeout de envío (default 8s) |
 | `VOY_EMAIL_CHECK_DELIVERABILITY` | `1` (default) valida MX/A del dominio al registrar / cambiar correo; `0` solo sintaxis |
 | `VOY_EMAIL_DNS_TIMEOUT` | Timeout DNS en segundos (default 3) |

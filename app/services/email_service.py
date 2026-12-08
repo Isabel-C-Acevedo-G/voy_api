@@ -27,17 +27,34 @@ def _env(name: str, default: str = "") -> str:
     return (os.getenv(name) or default).strip()
 
 
-def _from_address() -> str:
-    return _env("SMTP_FROM") or _env("EMAIL_FROM") or "VOY <noreply@voy.local>"
+_RESEND_DEFAULT_FROM = "VOY <onboarding@resend.dev>"
 
 
 def _provider() -> str:
-    """resend | smtp | log."""
+    """resend | smtp | log. RESEND_API_KEY tiene prioridad sobre SMTP_*."""
     if _env("RESEND_API_KEY"):
         return "resend"
     if _env("SMTP_HOST"):
         return "smtp"
     return "log"
+
+
+def _from_address(*, provider: str | None = None) -> str:
+    """Remitente según proveedor.
+
+    Resend sin dominio verificado solo acepta onboarding@resend.dev (u otro
+    remitente del sandbox). Si SMTP_FROM es Gmail u otro dominio ajeno, se ignora.
+    """
+    provider = provider or _provider()
+    if provider == "resend":
+        explicit = _env("RESEND_FROM") or _env("EMAIL_FROM")
+        if explicit and "resend.dev" in explicit.lower():
+            return explicit
+        smtp_from = _env("SMTP_FROM")
+        if smtp_from and "resend.dev" in smtp_from.lower():
+            return smtp_from
+        return _RESEND_DEFAULT_FROM
+    return _env("SMTP_FROM") or _env("EMAIL_FROM") or "VOY <noreply@voy.local>"
 
 
 def _send_timeout() -> float:
@@ -72,9 +89,10 @@ def _send_resend(*, to: str, subject: str, text: str, html: str) -> None:
     import json
 
     api_key = _env("RESEND_API_KEY")
+    from_addr = _from_address(provider="resend")
     payload = json.dumps(
         {
-            "from": _from_address(),
+            "from": from_addr,
             "to": [to],
             "subject": subject,
             "text": text,
@@ -110,7 +128,7 @@ def _send_smtp(*, to: str, subject: str, text: str, html: str) -> None:
 
     msg = EmailMessage()
     msg["Subject"] = subject
-    msg["From"] = _from_address()
+    msg["From"] = _from_address(provider="smtp")
     msg["To"] = to
     msg.set_content(text)
     msg.add_alternative(html, subtype="html")
