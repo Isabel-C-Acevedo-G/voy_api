@@ -115,11 +115,18 @@ def test_login_exitoso_dispara_aviso_con_fecha(client):
         kwargs = notice.call_args.kwargs
         assert kwargs["to"] == "login.aviso@example.com"
         assert kwargs.get("user_agent") == "VoyTestBrowser/1.0"
-        # Plantilla incluye zona America/Bogota
-        subject, text, _html = __import__(
+        subject, text, html = __import__(
             "app.services.email_templates", fromlist=["login_security_email"]
-        ).login_security_email("X", "07/12/2026 01:00:00 (America/Bogota)")
-        assert "America/Bogota" in text
+        ).login_security_email(
+            "X",
+            "07/12/2026 01:00:00",
+            ip="1.2.3.4",
+            user_agent="Mozilla/5.0",
+        )
+        assert "America/Medellin" in text
+        assert "America/Bogota" not in text
+        assert "IP aproximada" not in text and "IP aproximada" not in html
+        assert "Navegador" not in text and "Navegador" not in html
         assert "Nuevo inicio" in subject
 
 

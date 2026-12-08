@@ -60,29 +60,19 @@ def login_security_email(
     ip: str | None = None,
     user_agent: str | None = None,
 ) -> tuple[str, str, str]:
-    """Aviso de nuevo inicio de sesión (fecha/hora America/Bogota)."""
+    """Aviso de nuevo inicio de sesión (fecha/hora America/Medellin, UTC-5).
+
+    ip/user_agent se aceptan por compatibilidad pero no se muestran.
+    """
+    _ = (ip, user_agent)
     subject = "Nuevo inicio de sesión en VOY"
     safe_name = (nombre or "usuario").strip() or "usuario"
-    ip_line = f"IP aproximada: {ip}\n" if ip else ""
-    ua_line = f"Navegador: {user_agent[:180]}\n" if user_agent else ""
     text = (
         f"Hola {safe_name},\n\n"
         "Detectamos un nuevo inicio de sesión en tu cuenta VOY.\n"
-        f"Fecha y hora (America/Bogota): {when_local}\n"
-        f"{ip_line}{ua_line}\n"
+        f"Fecha y hora (America/Medellin): {when_local}\n\n"
         "Si fuiste tú, no necesitas hacer nada.\n"
         "Si no reconoces este acceso, cambia tu clave cuanto antes.\n"
-    )
-    extras = ""
-    if ip:
-        extras += f"<li>IP aproximada: {ip}</li>"
-    if user_agent:
-        ua_short = user_agent[:180]
-        extras += f"<li>Navegador: {ua_short}</li>"
-    extras_block = (
-        f"<ul style='margin:12px 0;padding-left:18px;color:{EMERALD_MUTED};font-size:13px;'>{extras}</ul>"
-        if extras
-        else ""
     )
     html = _shell(
         "Nuevo inicio de sesión",
@@ -92,9 +82,8 @@ def login_security_email(
           Detectamos un nuevo inicio de sesión en tu cuenta VOY.
         </p>
         <p style="margin:0 0 8px;line-height:1.5;">
-          <strong>Fecha y hora (America/Bogota):</strong> {when_local}
+          <strong>Fecha y hora (America/Medellin):</strong> {when_local}
         </p>
-        {extras_block}
         <p style="margin:12px 0 0;line-height:1.5;color:{EMERALD_MUTED};font-size:13px;">
           Si fuiste tú, no necesitas hacer nada. Si no reconoces este acceso, cambia tu clave cuanto antes.
         </p>
