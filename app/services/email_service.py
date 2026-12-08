@@ -21,7 +21,6 @@ logger = logging.getLogger("voy.email")
 
 # IANA solo tiene America/Bogota (UTC-5). La etiqueta visible es America/Medellin.
 _LOCAL_TZ = ZoneInfo("America/Bogota")
-_TZ_LABEL = "America/Medellin"
 _SEND_TIMEOUT_SEC = 8
 
 
@@ -157,6 +156,16 @@ def _send_smtp(*, to: str, subject: str, text: str, html: str) -> None:
 
 def send_welcome_email(*, to: str, nombre: str) -> None:
     subject, text, html = email_templates.welcome_email(nombre)
+    send_email(to=to, subject=subject, text=text, html=html)
+
+
+def send_password_reset_email(*, to: str, nombre: str, reset_url: str, minutes: int = 30) -> None:
+    subject, text, html = email_templates.password_reset_email(nombre, reset_url, minutes=minutes)
+    send_email(to=to, subject=subject, text=text, html=html)
+
+
+def send_password_changed_notice(*, to: str, nombre: str) -> None:
+    subject, text, html = email_templates.password_changed_email(nombre)
     send_email(to=to, subject=subject, text=text, html=html)
 
 

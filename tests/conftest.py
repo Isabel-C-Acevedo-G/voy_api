@@ -15,6 +15,7 @@ import app.models.ingreso_model  # noqa: F401
 import app.models.salida_model  # noqa: F401
 import app.models.incidente_model  # noqa: F401
 import app.models.nota_model  # noqa: F401
+import app.models.password_reset_model  # noqa: F401
 
 from app.database.connection import Base
 from app.dependencies.database_dependency import get_db

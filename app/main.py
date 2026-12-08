@@ -17,6 +17,7 @@ from app.models import (  # noqa: F401
     incidente_model,
     ingreso_model,
     nota_model,
+    password_reset_model,
     reserva_model,
     rol_model,
     salida_model,

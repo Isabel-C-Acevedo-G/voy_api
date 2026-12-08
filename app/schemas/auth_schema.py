@@ -52,3 +52,43 @@ class TokenResponse(BaseModel):
 class TokenData(BaseModel):
     sub: str | None = None
     rol: str | None = None
+
+
+FORGOT_PASSWORD_MESSAGE = (
+    "Si el correo está registrado en nuestro sistema, recibirás un enlace "
+    "para restablecer tu contraseña"
+)
+
+
+class ForgotPasswordRequest(BaseModel):
+    correo: EmailStr = Field(..., max_length=120)
+
+
+class ForgotPasswordResponse(BaseModel):
+    message: str = FORGOT_PASSWORD_MESSAGE
+
+
+class ResetPasswordRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    token: str = Field(..., min_length=20, max_length=200)
+    clave: str = Field(..., min_length=8, max_length=72)
+    clave_confirmacion: str = Field(..., min_length=8, max_length=72, alias="claveConfirmacion")
+
+    @field_validator("clave")
+    @classmethod
+    def password_segura(cls, value: str) -> str:
+        if " " in value:
+            raise ValueError("La contraseña no puede contener espacios")
+        if not re.search(r"[A-Z]", value):
+            raise ValueError("La contraseña debe incluir una mayúscula")
+        if not re.search(r"[a-z]", value):
+            raise ValueError("La contraseña debe incluir una minúscula")
+        if not re.search(r"\d", value):
+            raise ValueError("La contraseña debe incluir un número")
+        return value
+
+
+class ResetPasswordResponse(BaseModel):
+    message: str = "Contraseña actualizada. Ya puedes iniciar sesión."
+

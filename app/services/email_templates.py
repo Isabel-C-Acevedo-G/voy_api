@@ -54,6 +54,66 @@ def welcome_email(nombre: str) -> tuple[str, str, str]:
     return subject, text, html
 
 
+def password_reset_email(nombre: str, reset_url: str, minutes: int = 30) -> tuple[str, str, str]:
+    """Enlace de restablecimiento (expira en `minutes`)."""
+    subject = "Restablece tu contraseña de VOY"
+    safe_name = (nombre or "usuario").strip() or "usuario"
+    text = (
+        f"Hola {safe_name},\n\n"
+        "Recibimos una solicitud para restablecer tu contraseña de VOY.\n"
+        f"Abre este enlace (válido {minutes} minutos):\n{reset_url}\n\n"
+        "Si no pediste este cambio, ignora este mensaje.\n"
+    )
+    html = _shell(
+        "Restablece tu contraseña",
+        f"""
+        <p style="margin:0 0 12px;line-height:1.5;">Hola <strong>{safe_name}</strong>,</p>
+        <p style="margin:0 0 16px;line-height:1.5;">
+          Recibimos una solicitud para restablecer tu contraseña de VOY.
+          El enlace es válido durante <strong>{minutes} minutos</strong>.
+        </p>
+        <p style="margin:0 0 16px;">
+          <a href="{reset_url}"
+             style="display:inline-block;background:{EMERALD};color:#fff;text-decoration:none;
+                    font-weight:700;padding:12px 18px;border-radius:12px;">
+            Restablecer contraseña
+          </a>
+        </p>
+        <p style="margin:0;line-height:1.5;color:{EMERALD_MUTED};font-size:13px;word-break:break-all;">
+          Si el botón no funciona, copia este enlace:<br/>{reset_url}
+        </p>
+        <p style="margin:16px 0 0;line-height:1.5;color:{EMERALD_MUTED};font-size:13px;">
+          Si no pediste este cambio, ignora este mensaje.
+        </p>
+        """,
+    )
+    return subject, text, html
+
+
+def password_changed_email(nombre: str) -> tuple[str, str, str]:
+    """Aviso opcional tras cambio de clave exitoso."""
+    subject = "Tu contraseña de VOY fue actualizada"
+    safe_name = (nombre or "usuario").strip() or "usuario"
+    text = (
+        f"Hola {safe_name},\n\n"
+        "Tu contraseña de VOY se actualizó correctamente.\n"
+        "Si no fuiste tú, contacta al administrador del sistema.\n"
+    )
+    html = _shell(
+        "Contraseña actualizada",
+        f"""
+        <p style="margin:0 0 12px;line-height:1.5;">Hola <strong>{safe_name}</strong>,</p>
+        <p style="margin:0 0 12px;line-height:1.5;">
+          Tu contraseña de VOY se actualizó correctamente.
+        </p>
+        <p style="margin:0;line-height:1.5;color:{EMERALD_MUTED};font-size:13px;">
+          Si no fuiste tú, contacta al administrador del sistema.
+        </p>
+        """,
+    )
+    return subject, text, html
+
+
 def login_security_email(
     nombre: str,
     when_local: str,

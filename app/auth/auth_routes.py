@@ -7,9 +7,17 @@ from app.auth import auth_service
 from app.dependencies.auth_dependency import get_current_active_user
 from app.dependencies.database_dependency import get_db
 from app.models.usuario_model import Usuario
-from app.schemas.auth_schema import TokenResponse, UsuarioRegister
+from app.schemas.auth_schema import (
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    ResetPasswordRequest,
+    ResetPasswordResponse,
+    TokenResponse,
+    UsuarioRegister,
+)
 from app.schemas.usuario_schema import UsuarioResponse
 from app.services import email_service
+from app.services import password_reset_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -68,3 +76,25 @@ def login(
 @router.get("/me", response_model=UsuarioResponse, response_model_by_alias=True)
 def me(current_user: Usuario = Depends(get_current_active_user)):
     return current_user
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse)
+def forgot_password(
+    data: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Solicitud de restablecimiento. Siempre el mismo mensaje (anti-enumeración)."""
+    return password_reset_service.request_password_reset(
+        db, str(data.correo), background_tasks
+    )
+
+
+@router.post("/reset-password", response_model=ResetPasswordResponse)
+def reset_password(
+    data: ResetPasswordRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Aplica nueva clave con token de un solo uso (30 min)."""
+    return password_reset_service.reset_password(db, data, background_tasks)
