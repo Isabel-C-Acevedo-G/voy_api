@@ -48,17 +48,14 @@ def _provider() -> str:
 def _from_address(*, provider: str | None = None) -> str:
     """Remitente según proveedor.
 
-    Brevo: correo verificado en la cuenta (default facumaiki@gmail.com).
+    Brevo: remitente verificado (default facumaiki@gmail.com).
+    No usa SMTP_FROM: esa cuenta es del SMTP clásico y Brevo la rechaza
+    si no está verificada, aunque el POST responda 201.
     Resend sin dominio verificado solo acepta onboarding@resend.dev.
     """
     provider = provider or _provider()
     if provider == "brevo":
-        return (
-            _env("BREVO_FROM")
-            or _env("EMAIL_FROM")
-            or _env("SMTP_FROM")
-            or _BREVO_DEFAULT_FROM
-        )
+        return _env("BREVO_FROM") or _env("EMAIL_FROM") or _BREVO_DEFAULT_FROM
     if provider == "resend":
         explicit = _env("RESEND_FROM") or _env("EMAIL_FROM")
         if explicit and "resend.dev" in explicit.lower():
@@ -143,7 +140,13 @@ def _send_brevo(*, to: str, subject: str, text: str, html: str) -> None:
             body = resp.read().decode("utf-8", errors="replace")
             # No loguear api-key; body de Brevo suele traer messageId.
             safe = re.sub(r"(?i)(api[_-]?key|authorization)[\"']?\s*[:=]\s*[\"']?[^\"'\s,}]+", r"\1=REDACTED", body)
-            logger.info("Brevo OK to=%s status=%s body=%s", to, resp.status, safe[:200])
+            logger.info(
+                "Brevo OK to=%s from=%s status=%s body=%s",
+                to,
+                email,
+                resp.status,
+                safe[:200],
+            )
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:300]
         logger.error("Brevo HTTP %s to=%s: %s", exc.code, to, detail)

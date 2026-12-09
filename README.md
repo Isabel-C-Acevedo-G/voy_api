@@ -91,7 +91,7 @@ CORS_ORIGINS=http://localhost:4200,http://127.0.0.1:4200,http://localhost:5173,h
 | Variable | Uso |
 |----------|-----|
 | `BREVO_API_KEY` | Si está, **tiene prioridad** y envía vía API Brevo (recomendado en Vercel) |
-| `BREVO_FROM` / `EMAIL_FROM` | Remitente Brevo (debe estar verificado; default `VOY <facumaiki@gmail.com>`) |
+| `BREVO_FROM` / `EMAIL_FROM` | Remitente Brevo verificado (default `VOY <facumaiki@gmail.com>`). No usa `SMTP_FROM` |
 | `RESEND_API_KEY` | Si no hay Brevo, envía vía API Resend |
 | `RESEND_FROM` | Remitente Resend (default sandbox: `VOY <onboarding@resend.dev>`; ignora `SMTP_FROM` de Gmail) |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` / `SMTP_STARTTLS` | SMTP clásico (p. ej. Gmail; suele fallar desde Functions de Vercel) |

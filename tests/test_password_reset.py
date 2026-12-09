@@ -143,3 +143,21 @@ def test_provider_brevo_antes_que_resend(monkeypatch):
     monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
     monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
     assert email_service._provider() == "brevo"
+
+
+def test_brevo_no_usa_smtp_from(monkeypatch):
+    """SMTP_FROM de Gmail no debe pisar el remitente verificado en Brevo."""
+    from app.services import email_service
+
+    monkeypatch.setenv("SMTP_FROM", "VOY <parqueaderovoy@gmail.com>")
+    monkeypatch.delenv("BREVO_FROM", raising=False)
+    monkeypatch.delenv("EMAIL_FROM", raising=False)
+    assert email_service._from_address(provider="brevo") == "VOY <facumaiki@gmail.com>"
+
+
+def test_brevo_from_explicito(monkeypatch):
+    from app.services import email_service
+
+    monkeypatch.setenv("BREVO_FROM", "VOY <otro-verificado@example.com>")
+    monkeypatch.setenv("SMTP_FROM", "VOY <parqueaderovoy@gmail.com>")
+    assert email_service._from_address(provider="brevo") == "VOY <otro-verificado@example.com>"
