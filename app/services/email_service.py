@@ -28,6 +28,9 @@ _SEND_TIMEOUT_SEC = 8
 _RESEND_DEFAULT_FROM = "VOY <onboarding@resend.dev>"
 # Remitente Brevo verificado en la cuenta gratuita (Isabel).
 _BREVO_DEFAULT_FROM = "VOY <facumaiki@gmail.com>"
+# admin@voy.app y vigilante@voy.app no son buzones. El aviso de acceso va aquí.
+STAFF_LOGIN_NOTICE_TO = "parqueaderovoy@gmail.com"
+STAFF_LOGIN_ROLES = frozenset({"administrador", "vigilante"})
 
 
 def _env(name: str, default: str = "") -> str:
@@ -244,6 +247,8 @@ def send_login_security_notice(
     ip: str | None = None,
     user_agent: str | None = None,
     when: datetime | None = None,
+    rol: str | None = None,
+    cuenta: str | None = None,
 ) -> None:
     moment = when or datetime.now(_LOCAL_TZ)
     if moment.tzinfo is None:
@@ -253,7 +258,12 @@ def send_login_security_notice(
     # Solo la hora; la plantilla añade la etiqueta America/Medellin.
     when_local = moment.strftime("%d/%m/%Y %H:%M:%S")
     subject, text, html = email_templates.login_security_email(
-        nombre, when_local, ip=ip, user_agent=user_agent
+        nombre,
+        when_local,
+        ip=ip,
+        user_agent=user_agent,
+        rol=rol,
+        cuenta=cuenta,
     )
     send_email(to=to, subject=subject, text=text, html=html)
 

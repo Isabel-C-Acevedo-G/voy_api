@@ -202,6 +202,97 @@ def test_login_no_espera_al_envio(client):
         assert enqueued[0][0] is email_service.send_login_security_notice
 
 
+def _usuario_staff(db_session, roles, *, rol: str, documento: str, correo: str, nombre: str):
+    from app.auth.security import get_password_hash
+    from app.models.usuario_model import Usuario
+
+    db_session.add(
+        Usuario(
+            nombre=nombre,
+            tipo_documento="CC",
+            documento=documento,
+            correo=correo,
+            telefono=None,
+            clave_hash=get_password_hash(CLAVE_OK),
+            id_rol=roles[rol],
+            estado="activo",
+            acepta_tratamiento_datos=True,
+        )
+    )
+    db_session.commit()
+
+
+def test_login_staff_avisa_a_correo_voy(client, db_session, roles):
+    """admin/vigilante no tienen buzón: el aviso va a parqueaderovoy, con rol y cuenta."""
+    _usuario_staff(
+        db_session,
+        roles,
+        rol="administrador",
+        documento="3303303301",
+        correo="admin.staff@example.com",
+        nombre="Admin VOY",
+    )
+    _usuario_staff(
+        db_session,
+        roles,
+        rol="vigilante",
+        documento="3303303302",
+        correo="vigilante.staff@example.com",
+        nombre="Vigilante VOY",
+    )
+    captured: list[dict] = []
+
+    def fake_send(*, to, subject, text, html):
+        captured.append({"to": to, "subject": subject, "text": text, "html": html})
+
+    with patch("app.services.email_service.send_email", side_effect=fake_send):
+        admin = client.post(
+            "/auth/login",
+            data={"username": "admin.staff@example.com", "password": CLAVE_OK},
+            headers={"User-Agent": "VoyTestBrowser/1.0"},
+        )
+        vig = client.post(
+            "/auth/login",
+            data={"username": "vigilante.staff@example.com", "password": CLAVE_OK},
+            headers={"User-Agent": "VoyTestBrowser/1.0"},
+        )
+    assert admin.status_code == 200, admin.text
+    assert vig.status_code == 200, vig.text
+    assert [item["to"] for item in captured] == [
+        "parqueaderovoy@gmail.com",
+        "parqueaderovoy@gmail.com",
+    ]
+    assert "Rol: administrador" in captured[0]["text"]
+    assert "Cuenta: admin.staff@example.com" in captured[0]["text"]
+    assert "Rol: vigilante" in captured[1]["text"]
+    assert "Cuenta: vigilante.staff@example.com" in captured[1]["text"]
+    for item in captured:
+        assert "America/Medellin" in item["text"]
+        assert "America/Bogota" not in item["text"]
+        assert "IP" not in item["text"] and "IP" not in item["html"]
+        assert "Navegador" not in item["text"] and "Navegador" not in item["html"]
+        assert "VoyTestBrowser" not in item["text"] and "VoyTestBrowser" not in item["html"]
+
+
+def test_login_staff_entra_si_brevo_falla(client, db_session, roles, monkeypatch):
+    _usuario_staff(
+        db_session,
+        roles,
+        rol="administrador",
+        documento="3303303303",
+        correo="admin.failmail@example.com",
+        nombre="Admin Fail",
+    )
+    monkeypatch.setenv("BREVO_API_KEY", "xkeysib-test")
+    with patch("app.services.email_service._send_brevo", side_effect=RuntimeError("brevo down")):
+        response = client.post(
+            "/auth/login",
+            data={"username": "admin.failmail@example.com", "password": CLAVE_OK},
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()["rol"] == "administrador"
+
+
 def test_perfil_patch_correo_invalido_misma_validacion(client, monkeypatch):
     # Registro con deliverability off (conftest); luego se activa solo para el PATCH.
     reg = client.post(

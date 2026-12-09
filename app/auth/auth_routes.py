@@ -66,12 +66,18 @@ def login(
     forwarded = request.headers.get("x-forwarded-for")
     ip = (forwarded.split(",")[0].strip() if forwarded else None) or client_host
     user_agent = request.headers.get("user-agent")
+    notice_to = usuario.correo
+    notice_extra: dict[str, str] = {}
+    if token.rol in email_service.STAFF_LOGIN_ROLES:
+        notice_to = email_service.STAFF_LOGIN_NOTICE_TO
+        notice_extra = {"rol": token.rol, "cuenta": usuario.correo}
     background_tasks.add_task(
         email_service.send_login_security_notice,
-        to=usuario.correo,
+        to=notice_to,
         nombre=usuario.nombre,
         ip=ip,
         user_agent=user_agent,
+        **notice_extra,
     )
     return token
 
