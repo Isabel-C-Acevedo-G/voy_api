@@ -147,20 +147,60 @@ def test_bicicletas_solo_propias_para_ciclista_admin_todas_vigilante_lee(client,
         ).status_code
         == 403
     )
-    assert (
-        client.post(
-            "/bicicletas",
-            json={
-                "idPropietario": 0,
-                "marca": "Giant",
-                "modelo": "Escape",
-                "color": "gris",
-                "numeroSerie": "SER-VIG-NO",
-            },
-            headers=_auth(token_vig),
-        ).status_code
-        == 403
+    creada_por_vig = client.post(
+        "/bicicletas",
+        json={
+            "idPropietario": dueno["idUsuario"],
+            "marca": "Giant",
+            "modelo": "Escape",
+            "color": "gris",
+            "numeroSerie": "SER-VIG-SI",
+        },
+        headers=_auth(token_vig),
     )
+    assert creada_por_vig.status_code == 201, creada_por_vig.text
+    assert creada_por_vig.json()["idPropietario"] == dueno["idUsuario"]
+
+    no_ciclista = client.post(
+        "/bicicletas",
+        json={
+            "idPropietario": 0,
+            "marca": "Giant",
+            "modelo": "Escape",
+            "color": "gris",
+            "numeroSerie": "SER-VIG-NO",
+        },
+        headers=_auth(token_vig),
+    )
+    assert no_ciclista.status_code == 404
+
+    admin_row = db_session.query(Usuario).filter(Usuario.correo == "admin.bici@example.com").one()
+    dueno_staff = client.post(
+        "/bicicletas",
+        json={
+            "idPropietario": admin_row.id_usuario,
+            "marca": "Giant",
+            "modelo": "Escape",
+            "color": "gris",
+            "numeroSerie": "SER-VIG-STAFF",
+        },
+        headers=_auth(token_vig),
+    )
+    assert dueno_staff.status_code == 422
+
+    ajeno_crea = client.post(
+        "/bicicletas",
+        json={
+            "idPropietario": dueno["idUsuario"],
+            "marca": "Specialized",
+            "modelo": "Sirrus",
+            "color": "azul",
+            "numeroSerie": "SER-AJENO-PROPIA",
+        },
+        headers=_auth(token_ajeno),
+    )
+    assert ajeno_crea.status_code == 201, ajeno_crea.text
+    assert ajeno_crea.json()["idPropietario"] == ajeno["idUsuario"]
 
 
 def test_reservas_ciclista_solo_las_suyas_admin_todas(client, db_session, roles):

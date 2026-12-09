@@ -1,5 +1,5 @@
 """Endpoints del recurso bicicletas."""
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.dependencies.auth_dependency import (
@@ -17,7 +17,7 @@ from app.schemas.bicicleta_schema import (
     BicicletaUpdate,
     EstadoBicicleta,
 )
-from app.services import bicicleta_service
+from app.services import bicicleta_service, usuario_service
 
 router = APIRouter(prefix="/bicicletas", tags=["bicicletas"])
 
@@ -80,9 +80,18 @@ def crear_bicicleta(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_user),
 ):
-    # El vigilante solo lee. Alta: ciclista (queda como dueño) o admin.
-    exigir_permiso(nombre_rol(db, current_user) in ("ciclista", "administrador"))
-    data = data.model_copy(update={"id_propietario": current_user.id_usuario})
+    rol = nombre_rol(db, current_user)
+    if rol in ("ciclista", "administrador"):
+        data = data.model_copy(update={"id_propietario": current_user.id_usuario})
+    elif rol == "vigilante":
+        propietario = usuario_service.get_usuario_or_404(db, data.id_propietario)
+        if nombre_rol(db, propietario) != "ciclista":
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="El propietario debe ser un ciclista",
+            )
+    else:
+        exigir_permiso(False)
     return bicicleta_service.create_bicicleta(db, data)
 
 
