@@ -10,6 +10,7 @@ from app.schemas.bicicleta_schema import (
     BicicletaEstadoUpdate,
     BicicletaUpdate,
     EstadoBicicleta,
+    TipoBicicleta,
 )
 from app.services import usuario_service
 
@@ -55,12 +56,14 @@ def create_bicicleta(db: Session, data: BicicletaCreate) -> Bicicleta:
             detail="Ya existe una bicicleta con ese numeroSerie (RN-001)",
         )
 
+    tipo = data.tipo.value if data.tipo else None
     bicicleta = Bicicleta(
         id_propietario=data.id_propietario,
         marca=data.marca,
         modelo=data.modelo,
         color=data.color,
-        tipo=data.tipo.value if data.tipo else None,
+        tipo=tipo,
+        tipo_otro=data.tipo_otro if tipo == TipoBicicleta.otra.value else None,
         numero_serie=data.numero_serie,
         foto=data.foto,
         estado=EstadoBicicleta.activa.value,
@@ -77,6 +80,15 @@ def update_bicicleta(db: Session, id_bicicleta: int, data: BicicletaUpdate) -> B
 
     if "tipo" in cambios and cambios["tipo"] is not None:
         cambios["tipo"] = cambios["tipo"].value
+
+    tipo_efectivo = cambios.get("tipo", bicicleta.tipo)
+    if "tipo_otro" in cambios and cambios["tipo_otro"] and tipo_efectivo != TipoBicicleta.otra.value:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="tipoOtro solo se acepta cuando tipo es otra",
+        )
+    if "tipo" in cambios and tipo_efectivo != TipoBicicleta.otra.value:
+        cambios["tipo_otro"] = None
 
     for campo, valor in cambios.items():
         setattr(bicicleta, campo, valor)

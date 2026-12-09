@@ -21,9 +21,10 @@ class Bicicleta(Base):
         index=True,
     )
     marca: Mapped[str] = mapped_column(String(50), nullable=False)
-    modelo: Mapped[str] = mapped_column(String(50), nullable=False)
+    modelo: Mapped[str | None] = mapped_column(String(50), nullable=True)
     color: Mapped[str] = mapped_column(String(50), nullable=False)
     tipo: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    tipo_otro: Mapped[str | None] = mapped_column(String(50), nullable=True)
     numero_serie: Mapped[str] = mapped_column(String(40), unique=True, nullable=False, index=True)
     foto: Mapped[str | None] = mapped_column(String(255), nullable=True)
     estado: Mapped[str] = mapped_column(String(20), nullable=False, default="activa")
