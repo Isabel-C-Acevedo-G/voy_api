@@ -2,7 +2,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.dependencies.auth_dependency import get_current_active_user, require_admin
+from app.dependencies.auth_dependency import (
+    get_current_active_user,
+    require_admin,
+    require_admin_o_vigilante,
+)
 from app.dependencies.database_dependency import get_db
 from app.models.usuario_model import Usuario
 from app.schemas.auditoria_schema import UsuarioAdminUpdate
@@ -27,8 +31,9 @@ def listar_usuarios(
     estado: EstadoUsuario | None = None,
     idRol: int | None = None,
     db: Session = Depends(get_db),
-    _: Usuario = Depends(require_admin),
+    _: Usuario = Depends(require_admin_o_vigilante),
 ):
+    """Listado de staff. El vigilante lo usa al registrar un incidente."""
     return usuario_service.list_usuarios(db, estado=estado, id_rol=idRol)
 
 
