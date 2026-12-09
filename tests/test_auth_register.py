@@ -219,3 +219,21 @@ def test_login_acepta_correo_legado_con_mayusculas(client, db_session):
     )
     assert response.status_code == 200, response.text
     assert response.json()["rol"] == "ciclista"
+
+
+def test_register_devuelve_token_de_sesion(client):
+    response = client.post(
+        REGISTER_PATH,
+        json=_payload(documento="1515151515", correo="token.registro@example.com"),
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["rol"] == "ciclista"
+    assert body["access_token"]
+    me = client.get(
+        "/auth/me",
+        headers={"Authorization": f"Bearer {body['access_token']}"},
+    )
+    assert me.status_code == 200, me.text
+    assert me.json()["correo"] == "token.registro@example.com"
+    assert me.json()["idUsuario"] == body["idUsuario"]

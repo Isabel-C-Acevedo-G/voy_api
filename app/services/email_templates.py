@@ -150,3 +150,45 @@ def login_security_email(
         """,
     )
     return subject, text, html
+
+
+def reservation_email(
+    nombre: str,
+    espacio: str,
+    cuando: str,
+    vence: str,
+) -> tuple[str, str, str]:
+    """Aviso de reserva creada. Horas ya en America/Medellin."""
+    subject = "Reserva creada en el parqueadero VOY"
+    safe_name = (nombre or "ciclista").strip() or "ciclista"
+    safe_espacio = (espacio or "").strip() or "—"
+    text = (
+        f"Hola {safe_name},\n\n"
+        "Realizaste una reserva en el parqueadero VOY.\n"
+        "Parqueadero: VOY\n"
+        f"Espacio: {safe_espacio}\n"
+        f"Fecha y hora (America/Medellin): {cuando}\n"
+        f"Válida hasta (America/Medellin): {vence}\n\n"
+        "Si no fuiste tú, ignora este mensaje.\n"
+    )
+    html = _shell(
+        "Reserva creada",
+        f"""
+        <p style="margin:0 0 12px;line-height:1.5;">Hola <strong>{safe_name}</strong>,</p>
+        <p style="margin:0 0 12px;line-height:1.5;">
+          Realizaste una reserva en el parqueadero VOY.
+        </p>
+        <p style="margin:0 0 8px;line-height:1.5;"><strong>Parqueadero:</strong> VOY</p>
+        <p style="margin:0 0 8px;line-height:1.5;"><strong>Espacio:</strong> {safe_espacio}</p>
+        <p style="margin:0 0 8px;line-height:1.5;">
+          <strong>Fecha y hora (America/Medellin):</strong> {cuando}
+        </p>
+        <p style="margin:0 0 8px;line-height:1.5;">
+          <strong>Válida hasta (America/Medellin):</strong> {vence}
+        </p>
+        <p style="margin:12px 0 0;line-height:1.5;color:{EMERALD_MUTED};font-size:13px;">
+          Si no fuiste tú, ignora este mensaje.
+        </p>
+        """,
+    )
+    return subject, text, html

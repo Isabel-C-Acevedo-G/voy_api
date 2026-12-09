@@ -10,6 +10,7 @@ from app.models.usuario_model import Usuario
 from app.schemas.auth_schema import (
     ForgotPasswordRequest,
     ForgotPasswordResponse,
+    RegisterResponse,
     ResetPasswordRequest,
     ResetPasswordResponse,
     TokenResponse,
@@ -24,7 +25,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post(
     "/register",
-    response_model=UsuarioResponse,
+    response_model=RegisterResponse,
     response_model_by_alias=True,
     status_code=status.HTTP_201_CREATED,
 )
@@ -33,7 +34,7 @@ def register(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    """Alta pública (ciclista). Bienvenida por correo en BackgroundTasks (Vercel waitUntil)."""
+    """Alta pública (ciclista). Devuelve sesión y encola la bienvenida."""
     usuario = auth_service.register_usuario(db, data)
     # Solo tras registro exitoso (anti-spam): no se envía si falló validación/duplicado.
     background_tasks.add_task(
@@ -41,7 +42,9 @@ def register(
         to=usuario.correo,
         nombre=usuario.nombre,
     )
-    return usuario
+    token = auth_service.build_token_response(db, usuario)
+    profile = UsuarioResponse.model_validate(usuario).model_dump()
+    return RegisterResponse(**profile, **token.model_dump())
 
 
 @router.post("/login", response_model=TokenResponse, response_model_by_alias=True)

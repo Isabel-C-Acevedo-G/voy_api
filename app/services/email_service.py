@@ -12,7 +12,7 @@ import smtplib
 import ssl
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import parseaddr
 from zoneinfo import ZoneInfo
@@ -254,5 +254,31 @@ def send_login_security_notice(
     when_local = moment.strftime("%d/%m/%Y %H:%M:%S")
     subject, text, html = email_templates.login_security_email(
         nombre, when_local, ip=ip, user_agent=user_agent
+    )
+    send_email(to=to, subject=subject, text=text, html=html)
+
+
+def _format_medellin(moment: datetime) -> str:
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    else:
+        moment = moment.astimezone(_LOCAL_TZ)
+    return moment.strftime("%d/%m/%Y %H:%M")
+
+
+def send_reservation_email(
+    *,
+    to: str,
+    nombre: str,
+    espacio: str,
+    fecha_reserva: datetime,
+    fecha_expiracion: datetime,
+) -> None:
+    """Aviso de reserva. send_email traga fallos: la reserva ya quedó creada."""
+    subject, text, html = email_templates.reservation_email(
+        nombre,
+        espacio,
+        _format_medellin(fecha_reserva),
+        _format_medellin(fecha_expiracion),
     )
     send_email(to=to, subject=subject, text=text, html=html)

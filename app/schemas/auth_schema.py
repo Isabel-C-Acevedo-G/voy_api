@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from app.schemas.usuario_schema import TipoDocumento
+from app.schemas.usuario_schema import TipoDocumento, UsuarioResponse
 
 
 class UsuarioRegister(BaseModel):
@@ -42,6 +42,15 @@ class UsuarioRegister(BaseModel):
 
 class TokenResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
+
+    access_token: str
+    token_type: str = "bearer"
+    rol: str
+    expira_en: datetime = Field(serialization_alias="expiraEn")
+
+
+class RegisterResponse(UsuarioResponse):
+    """Usuario recién creado más la sesión, para entrar sin otro login."""
 
     access_token: str
     token_type: str = "bearer"
