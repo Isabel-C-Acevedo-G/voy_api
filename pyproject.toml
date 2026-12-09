@@ -1,6 +1,7 @@
 [project]
 name = "voy-api"
-version = "0.1.0"
+# Entrega v1.0.1-pm1. PEP 440 no admite el prefijo v ni -pm1; uv exige esta forma.
+version = "1.0.1+pm1"
 description = "API REST VOY — parqueaderos de bicicletas (Medellín)"
 readme = "README.md"
 requires-python = ">=3.14"

@@ -2,7 +2,7 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, status
 from sqlalchemy.orm import Session
 
-from app.dependencies.auth_dependency import get_current_active_user
+from app.dependencies.auth_dependency import exigir_permiso, get_current_active_user, nombre_rol
 from app.dependencies.database_dependency import get_db
 from app.models.espacio_model import Espacio
 from app.models.rol_model import Rol
@@ -12,14 +12,35 @@ from app.services import email_service, reserva_service
 
 router = APIRouter(prefix="/reservas", tags=["reservas"])
 
+# El vigilante sigue leyendo reservas ajenas: el ingreso con reserva lo usa así.
+_ROLES_LECTURA = frozenset({"administrador", "vigilante", "ciclista"})
+
+
+def _puede_leer(rol: str, user_id: int, id_usuario_reserva: int) -> bool:
+    if rol in ("administrador", "vigilante"):
+        return True
+    return rol == "ciclista" and user_id == id_usuario_reserva
+
+
+def _puede_cancelar(rol: str, user_id: int, id_usuario_reserva: int) -> bool:
+    if rol == "administrador":
+        return True
+    # Dueño (el ciclista que la creó). Un vigilante no cancela la de otro.
+    return user_id == id_usuario_reserva
+
 
 @router.get("", response_model=list[ReservaResponse], response_model_by_alias=True)
 def listar_reservas(
     estado: EstadoReserva | None = None,
     idUsuario: int | None = None,
     db: Session = Depends(get_db),
-    _: Usuario = Depends(get_current_active_user),
+    current_user: Usuario = Depends(get_current_active_user),
 ):
+    rol = nombre_rol(db, current_user)
+    exigir_permiso(rol in _ROLES_LECTURA)
+    if rol == "ciclista":
+        exigir_permiso(idUsuario is None or idUsuario == current_user.id_usuario)
+        idUsuario = current_user.id_usuario
     return reserva_service.list_reservas(db, estado=estado, id_usuario=idUsuario)
 
 
@@ -27,9 +48,12 @@ def listar_reservas(
 def obtener_reserva(
     idReserva: int,
     db: Session = Depends(get_db),
-    _: Usuario = Depends(get_current_active_user),
+    current_user: Usuario = Depends(get_current_active_user),
 ):
-    return reserva_service.get_reserva_or_404(db, idReserva)
+    reserva = reserva_service.get_reserva_or_404(db, idReserva)
+    rol = nombre_rol(db, current_user)
+    exigir_permiso(_puede_leer(rol, current_user.id_usuario, reserva.id_usuario))
+    return reserva
 
 
 @router.post(
@@ -70,6 +94,9 @@ def crear_reserva(
 def cancelar_reserva(
     idReserva: int,
     db: Session = Depends(get_db),
-    _: Usuario = Depends(get_current_active_user),
+    current_user: Usuario = Depends(get_current_active_user),
 ):
+    reserva = reserva_service.get_reserva_or_404(db, idReserva)
+    rol = nombre_rol(db, current_user)
+    exigir_permiso(_puede_cancelar(rol, current_user.id_usuario, reserva.id_usuario))
     return reserva_service.cancelar_reserva(db, idReserva)

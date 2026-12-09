@@ -2,7 +2,12 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.dependencies.auth_dependency import get_current_active_user, require_admin
+from app.dependencies.auth_dependency import (
+    exigir_permiso,
+    get_current_active_user,
+    nombre_rol,
+    require_admin,
+)
 from app.dependencies.database_dependency import get_db
 from app.models.usuario_model import Usuario
 from app.schemas.bicicleta_schema import (
@@ -16,6 +21,20 @@ from app.services import bicicleta_service
 
 router = APIRouter(prefix="/bicicletas", tags=["bicicletas"])
 
+_ROLES_LECTURA = frozenset({"administrador", "vigilante", "ciclista"})
+
+
+def _puede_leer(rol: str, user_id: int, id_propietario: int) -> bool:
+    if rol in ("administrador", "vigilante"):
+        return True
+    return rol == "ciclista" and user_id == id_propietario
+
+
+def _puede_editar(rol: str, user_id: int, id_propietario: int) -> bool:
+    if rol == "administrador":
+        return True
+    return rol == "ciclista" and user_id == id_propietario
+
 
 @router.get("", response_model=list[BicicletaResponse], response_model_by_alias=True)
 def listar_bicicletas(
@@ -23,8 +42,13 @@ def listar_bicicletas(
     estado: EstadoBicicleta | None = None,
     numeroSerie: str | None = None,
     db: Session = Depends(get_db),
-    _: Usuario = Depends(get_current_active_user),
+    current_user: Usuario = Depends(get_current_active_user),
 ):
+    rol = nombre_rol(db, current_user)
+    exigir_permiso(rol in _ROLES_LECTURA)
+    if rol == "ciclista":
+        exigir_permiso(idPropietario is None or idPropietario == current_user.id_usuario)
+        idPropietario = current_user.id_usuario
     return bicicleta_service.list_bicicletas(
         db,
         id_propietario=idPropietario,
@@ -37,9 +61,12 @@ def listar_bicicletas(
 def obtener_bicicleta(
     idBicicleta: int,
     db: Session = Depends(get_db),
-    _: Usuario = Depends(get_current_active_user),
+    current_user: Usuario = Depends(get_current_active_user),
 ):
-    return bicicleta_service.get_bicicleta_or_404(db, idBicicleta)
+    bicicleta = bicicleta_service.get_bicicleta_or_404(db, idBicicleta)
+    rol = nombre_rol(db, current_user)
+    exigir_permiso(_puede_leer(rol, current_user.id_usuario, bicicleta.id_propietario))
+    return bicicleta
 
 
 @router.post(
@@ -53,6 +80,8 @@ def crear_bicicleta(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_user),
 ):
+    # El vigilante solo lee. Alta: ciclista (queda como dueño) o admin.
+    exigir_permiso(nombre_rol(db, current_user) in ("ciclista", "administrador"))
     data = data.model_copy(update={"id_propietario": current_user.id_usuario})
     return bicicleta_service.create_bicicleta(db, data)
 
@@ -62,8 +91,11 @@ def actualizar_bicicleta(
     idBicicleta: int,
     data: BicicletaUpdate,
     db: Session = Depends(get_db),
-    _: Usuario = Depends(get_current_active_user),
+    current_user: Usuario = Depends(get_current_active_user),
 ):
+    bicicleta = bicicleta_service.get_bicicleta_or_404(db, idBicicleta)
+    rol = nombre_rol(db, current_user)
+    exigir_permiso(_puede_editar(rol, current_user.id_usuario, bicicleta.id_propietario))
     return bicicleta_service.update_bicicleta(db, idBicicleta, data)
 
 

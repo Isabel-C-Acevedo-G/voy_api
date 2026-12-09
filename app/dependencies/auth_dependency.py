@@ -59,9 +59,17 @@ def get_current_active_user(
     return current_user
 
 
-def _nombre_rol(db: Session, usuario: Usuario) -> str:
+def nombre_rol(db: Session, usuario: Usuario) -> str:
     rol = rol_service.get_rol(db, usuario.id_rol)
     return rol.nombre if rol else ""
+
+
+def exigir_permiso(permitido: bool) -> None:
+    if not permitido:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No tienes permiso para esta operación",
+        )
 
 
 def require_roles(*roles: str):
@@ -71,12 +79,8 @@ def require_roles(*roles: str):
         current_user: Usuario = Depends(get_current_active_user),
         db: Session = Depends(get_db),
     ) -> Usuario:
-        nombre = _nombre_rol(db, current_user)
-        if nombre not in roles:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="No tienes permiso para esta operación",
-            )
+        if nombre_rol(db, current_user) not in roles:
+            exigir_permiso(False)
         return current_user
 
     return dependency

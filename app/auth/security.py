@@ -1,5 +1,6 @@
 """Utilidades de seguridad: hash de contraseñas (passlib) y tokens JWT."""
 import os
+import sys
 from datetime import datetime, timedelta, timezone
 
 from dotenv import load_dotenv
@@ -8,7 +9,41 @@ from passlib.context import CryptContext
 
 load_dotenv()
 
-SECRET_KEY = os.getenv("SECRET_KEY", "clave-insegura-solo-desarrollo")
+# Solo local y pytest. Fuera de eso, sin SECRET_KEY la API no importa (no arranca).
+_DEV_SECRET = "clave-insegura-solo-desarrollo"
+_ENTORNOS_LOCALES = frozenset({"local", "dev", "development", "test"})
+_ENTORNOS_REMOTOS = frozenset({"production", "prod", "staging", "preview"})
+
+
+def entorno_permite_secreto_de_desarrollo() -> bool:
+    """True en local o bajo pytest. VOY_FORCE_SECRET_CHECK=1 ignora el atajo de pytest."""
+    if os.getenv("VOY_FORCE_SECRET_CHECK") != "1":
+        if "pytest" in sys.modules or os.getenv("PYTEST_CURRENT_TEST"):
+            return True
+    if os.getenv("VERCEL") or os.getenv("VERCEL_ENV"):
+        return False
+    nombre = (
+        os.getenv("ENVIRONMENT")
+        or os.getenv("APP_ENV")
+        or os.getenv("VOY_ENV")
+        or os.getenv("ENV")
+        or "local"
+    ).strip().lower()
+    if nombre in _ENTORNOS_REMOTOS:
+        return False
+    return nombre in _ENTORNOS_LOCALES
+
+
+def resolve_secret_key() -> str:
+    raw = os.getenv("SECRET_KEY")
+    if raw is not None and raw.strip():
+        return raw.strip()
+    if entorno_permite_secreto_de_desarrollo():
+        return _DEV_SECRET
+    raise RuntimeError("Falta SECRET_KEY. La API no arranca fuera del entorno local.")
+
+
+SECRET_KEY = resolve_secret_key()
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
 

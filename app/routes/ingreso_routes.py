@@ -2,12 +2,17 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.dependencies.auth_dependency import get_current_active_user, require_admin_o_vigilante
+from app.dependencies.auth_dependency import (
+    exigir_permiso,
+    get_current_active_user,
+    nombre_rol,
+    require_admin_o_vigilante,
+)
 from app.dependencies.database_dependency import get_db
 from app.models.usuario_model import Usuario
 from app.schemas.ingreso_schema import EstadoIngreso, IngresoCreate, IngresoResponse
 from app.schemas.salida_schema import SalidaCreate, SalidaResponse
-from app.services import ingreso_service, salida_service
+from app.services import bicicleta_service, ingreso_service, salida_service
 
 router = APIRouter(prefix="/ingresos", tags=["ingresos"])
 
@@ -32,9 +37,15 @@ def listar_ingresos(
 def obtener_ingreso(
     idIngreso: int,
     db: Session = Depends(get_db),
-    _: Usuario = Depends(get_current_active_user),
+    current_user: Usuario = Depends(get_current_active_user),
 ):
-    return ingreso_service.get_ingreso_or_404(db, idIngreso)
+    ingreso = ingreso_service.get_ingreso_or_404(db, idIngreso)
+    bicicleta = bicicleta_service.get_bicicleta_or_404(db, ingreso.id_bicicleta)
+    rol = nombre_rol(db, current_user)
+    es_staff = rol in ("administrador", "vigilante")
+    es_dueno = rol == "ciclista" and bicicleta.id_propietario == current_user.id_usuario
+    exigir_permiso(es_staff or es_dueno)
+    return ingreso
 
 
 @router.post(

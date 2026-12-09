@@ -17,10 +17,14 @@ from app.schemas.auth_schema import (
     UsuarioRegister,
 )
 from app.schemas.usuario_schema import UsuarioResponse
+from app.middlewares.rate_limit import limiter
 from app.services import email_service
 from app.services import password_reset_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+# Un solo balde por IP para todo /auth/*. No toca el límite global (120/minute).
+_limite_auth = limiter.shared_limit("10/minute", scope="auth")
 
 
 @router.post(
@@ -29,9 +33,11 @@ router = APIRouter(prefix="/auth", tags=["auth"])
     response_model_by_alias=True,
     status_code=status.HTTP_201_CREATED,
 )
+@_limite_auth
 def register(
     data: UsuarioRegister,
     background_tasks: BackgroundTasks,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """Alta pública (ciclista). Devuelve sesión y encola la bienvenida."""
@@ -48,6 +54,7 @@ def register(
 
 
 @router.post("/login", response_model=TokenResponse, response_model_by_alias=True)
+@_limite_auth
 def login(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -83,14 +90,20 @@ def login(
 
 
 @router.get("/me", response_model=UsuarioResponse, response_model_by_alias=True)
-def me(current_user: Usuario = Depends(get_current_active_user)):
+@_limite_auth
+def me(
+    request: Request,
+    current_user: Usuario = Depends(get_current_active_user),
+):
     return current_user
 
 
 @router.post("/forgot-password", response_model=ForgotPasswordResponse)
+@_limite_auth
 def forgot_password(
     data: ForgotPasswordRequest,
     background_tasks: BackgroundTasks,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """Solicitud de restablecimiento. Siempre el mismo mensaje (anti-enumeración)."""
@@ -100,9 +113,11 @@ def forgot_password(
 
 
 @router.post("/reset-password", response_model=ResetPasswordResponse)
+@_limite_auth
 def reset_password(
     data: ResetPasswordRequest,
     background_tasks: BackgroundTasks,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """Aplica nueva clave con token de un solo uso (30 min)."""

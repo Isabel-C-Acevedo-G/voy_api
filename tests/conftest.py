@@ -24,6 +24,15 @@ from app.models.rol_model import Rol
 
 
 @pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    """Cada test parte con el balde de /auth/* vacío (la IP de TestClient es única)."""
+    from app.middlewares.rate_limit import limiter
+
+    limiter.reset()
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _disable_email_deliverability_by_default(monkeypatch):
     """Sin DNS real ni SMTP en la suite (@example.com es special-use).
 

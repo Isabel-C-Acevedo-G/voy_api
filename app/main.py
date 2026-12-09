@@ -49,7 +49,13 @@ _DEFAULT_CORS = (
 
 def _cors_origins() -> list[str]:
     raw = os.getenv("CORS_ORIGINS", _DEFAULT_CORS)
-    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
+    # allow_credentials=True: un * haría que el navegador refleje cualquier origen.
+    if any(origin == "*" for origin in origins):
+        raise RuntimeError(
+            "CORS_ORIGINS no puede ser '*' cuando las credenciales están permitidas."
+        )
+    return origins
 
 
 # Entrypoint Vercel: `app/main.py` exporta `app` (también `tool.vercel.entrypoint`).
@@ -57,7 +63,7 @@ def _cors_origins() -> list[str]:
 app = FastAPI(
     title="VOY API",
     description="API REST para la gestión de parqueaderos de bicicletas (Medellín).",
-    version="6.4.0",
+    version="v1.0.1-pm1",
 )
 
 app.state.limiter = limiter
