@@ -4,7 +4,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.auth.security import decode_access_token
+from app.auth.security import decode_access_token, token_pertenece_al_rol
 from app.dependencies.database_dependency import get_db
 from app.models.usuario_model import Usuario
 from app.services import rol_service
@@ -48,6 +48,15 @@ def get_current_user(
 
     if usuario is None:
         raise credentials_exception
+
+    # El JWT de un rol no autentica a otro. Si el rol de la cuenta cambió,
+    # el token anterior deja de servir y hay que iniciar sesión de nuevo.
+    if not token_pertenece_al_rol(payload, nombre_rol(db, usuario)):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Este token no corresponde a tu rol. Vuelve a iniciar sesión.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return usuario
 
 

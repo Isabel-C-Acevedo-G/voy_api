@@ -34,7 +34,7 @@ Al arrancar se crean (si no existen) los roles: `ciclista`, `vigilante`, `admini
 |--------|------|--------|
 | `POST` | `/auth/register` | Alta pública con `clave` (se guarda solo el hash). **Siempre** rol `ciclista` (ignora `idRol` del body). |
 | `POST` | `/usuarios` | Alta de un ciclista por vigilante o admin. `idRol` distinto de ciclista responde 403 y no crea. Teléfono, si viene, 10 dígitos. Staff: `PATCH /usuarios/{id}/gestion` (admin). |
-| `POST` | `/auth/login` | Form OAuth2: `username` = correo o documento, `password` = clave. JWT **30 min**. |
+| `POST` | `/auth/login` | Form OAuth2: `username` = correo o documento, `password` = clave. JWT **30 min**, con audiencia distinta por rol (`voy-ciclista`, `voy-vigilante`, `voy-administrador`). Si el rol de la cuenta cambia, ese token deja de servir. |
 | `POST` | `/auth/forgot-password` | `{ correo }`. Siempre el mismo mensaje (anti-enumeración). Enlace 30 min si existe. |
 | `POST` | `/auth/reset-password` | `{ token, clave, claveConfirmacion }`. Un solo uso. |
 | `GET` | `/auth/me` | Usuario del token (`Authorization: Bearer …`). |
