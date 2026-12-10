@@ -10,6 +10,7 @@ from app.dependencies.auth_dependency import (
 from app.dependencies.database_dependency import get_db
 from app.models.usuario_model import Usuario
 from app.schemas.auditoria_schema import UsuarioAdminUpdate
+from app.schemas.auth_schema import UsuarioAltaCiclista
 from app.schemas.usuario_schema import (
     EstadoUsuario,
     UsuarioResponse,
@@ -48,8 +49,23 @@ def obtener_usuario(
     return usuario_service.get_usuario_or_404(db, idUsuario)
 
 
-# Alta pública: POST /auth/register (siempre ciclista). No hay POST /usuarios.
-# Alta de admin/vigilante: registrar como ciclista y promover con PATCH …/gestion (require_admin).
+@router.post(
+    "",
+    response_model=UsuarioResponse,
+    response_model_by_alias=True,
+    status_code=status.HTTP_201_CREATED,
+)
+def crear_usuario_ciclista(
+    data: UsuarioAltaCiclista,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_admin_o_vigilante),
+):
+    """El vigilante (o el admin) crea un ciclista. Otro rol en idRol no se crea."""
+    return usuario_service.crear_ciclista_staff(db, data, creado_por=current_user.id_usuario)
+
+
+# Alta pública: POST /auth/register (siempre ciclista).
+# Alta de admin/vigilante: promover con PATCH …/gestion (require_admin).
 
 
 @router.patch(

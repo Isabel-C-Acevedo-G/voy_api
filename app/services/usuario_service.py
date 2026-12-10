@@ -5,10 +5,12 @@ from fastapi import HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.auth.security import create_access_token, verify_password
+from app.auth.security import create_access_token, get_password_hash, verify_password
 from app.models.auditoria_usuario_model import AuditoriaUsuario
+from app.models.rol_model import Rol
 from app.models.usuario_model import Usuario
 from app.schemas.auditoria_schema import UsuarioAdminUpdate
+from app.schemas.auth_schema import UsuarioAltaCiclista
 from app.schemas.usuario_schema import EstadoUsuario, UsuarioCreate, UsuarioUpdate
 from app.services import rol_service
 from app.services.correo_validation import normalize_correo, validate_correo_registrable
@@ -79,6 +81,45 @@ def create_usuario(db: Session, data: UsuarioCreate) -> Usuario:
         id_rol=data.id_rol,
         estado=data.estado.value,
         acepta_tratamiento_datos=data.acepta_tratamiento_datos,
+    )
+    db.add(usuario)
+    db.commit()
+    db.refresh(usuario)
+    return usuario
+
+
+def crear_ciclista_staff(db: Session, data: UsuarioAltaCiclista, *, creado_por: int) -> Usuario:
+    """Alta de un ciclista. Un idRol distinto de ciclista no crea el usuario."""
+    ciclista = db.query(Rol).filter(Rol.nombre == "ciclista").first()
+    if ciclista is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No existe el rol ciclista",
+        )
+    if data.id_rol is not None and data.id_rol != ciclista.id_rol:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo puedes crear usuarios con rol ciclista",
+        )
+
+    correo = validate_correo_registrable(str(data.correo))
+    documento = data.documento.strip()
+    if db.query(Usuario).filter(func.lower(Usuario.correo) == correo).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Correo ya registrado")
+    if db.query(Usuario).filter(Usuario.documento == documento).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Documento ya registrado")
+
+    usuario = Usuario(
+        nombre=data.nombre.strip(),
+        tipo_documento=data.tipo_documento.value,
+        documento=documento,
+        correo=correo,
+        telefono=data.telefono,
+        clave_hash=get_password_hash(data.clave.strip()),
+        id_rol=ciclista.id_rol,
+        estado="activo",
+        acepta_tratamiento_datos=data.acepta_tratamiento_datos,
+        creado_por=creado_por,
     )
     db.add(usuario)
     db.commit()

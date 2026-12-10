@@ -40,6 +40,24 @@ class UsuarioRegister(BaseModel):
         return value
 
 
+class UsuarioAltaCiclista(UsuarioRegister):
+    """Alta hecha por staff. El rol lo fija el servidor: siempre ciclista."""
+
+    id_rol: int | None = Field(default=None, alias="idRol")
+
+    @field_validator("telefono")
+    @classmethod
+    def telefono_diez_digitos(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        if text == "":
+            return None
+        if len(text) != 10 or not text.isdigit():
+            raise ValueError("telefono debe tener 10 dígitos")
+        return text
+
+
 class TokenResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 

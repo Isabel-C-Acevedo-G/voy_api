@@ -32,20 +32,21 @@ Al arrancar se crean (si no existen) los roles: `ciclista`, `vigilante`, `admini
 
 | Método | Path | Notas |
 |--------|------|--------|
-| `POST` | `/auth/register` | Alta con `clave` (se guarda solo el hash). **Siempre** rol `ciclista` (ignora `idRol` del body). Staff: `PATCH /usuarios/{id}/gestion` (admin). |
+| `POST` | `/auth/register` | Alta pública con `clave` (se guarda solo el hash). **Siempre** rol `ciclista` (ignora `idRol` del body). |
+| `POST` | `/usuarios` | Alta de un ciclista por vigilante o admin. `idRol` distinto de ciclista responde 403 y no crea. Teléfono, si viene, 10 dígitos. Staff: `PATCH /usuarios/{id}/gestion` (admin). |
 | `POST` | `/auth/login` | Form OAuth2: `username` = correo o documento, `password` = clave. JWT **30 min**. |
 | `POST` | `/auth/forgot-password` | `{ correo }`. Siempre el mismo mensaje (anti-enumeración). Enlace 30 min si existe. |
 | `POST` | `/auth/reset-password` | `{ token, clave, claveConfirmacion }`. Un solo uso. |
 | `GET` | `/auth/me` | Usuario del token (`Authorization: Bearer …`). |
 
-**No existe** `POST /usuarios` para alta: usar siempre `/auth/register`.
+**Alta pública:** `POST /auth/register` (siempre ciclista). **Alta de ciclista por vigilante o admin:** `POST /usuarios` (no crea admin ni vigilante). Staff: `PATCH /usuarios/{id}/gestion`.
 
 ### Roles
 
 | Rol | Uso típico |
 |-----|------------|
 | `ciclista` | Registro, bicicletas propias, reservas |
-| `vigilante` | Ingresos, salidas, incidentes |
+| `vigilante` | Ingresos, salidas, incidentes, alta de ciclistas (`POST /usuarios`) |
 | `administrador` | Usuarios, espacios, notas, reportes, desactivar bicicletas |
 
 ## Endpoints principales
